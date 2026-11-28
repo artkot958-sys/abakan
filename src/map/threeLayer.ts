@@ -1,0 +1,640 @@
+import * as THREE from 'three';
+import maplibregl from 'maplibre-gl';
+import { ABAKAN_LANDMARKS, ABAKAN_STREETS_GEOJSON } from '../data/abakanGeo';
+import type { AtmosphereMode, AbakanLandmark } from '../types/abakan';
+
+interface AnimatedTrafficItem {
+  points: THREE.Vector3[];
+  mesh: THREE.Mesh;
+  progress: number;
+  speed: number;
+}
+
+export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
+  id = 'abakan-three-landmarks';
+  type: 'custom' = 'custom';
+  renderingMode: '3d' = '3d';
+
+  private map: maplibregl.Map | null = null;
+  private camera = new THREE.Camera();
+  private scene = new THREE.Scene();
+  private renderer: THREE.WebGLRenderer | null = null;
+
+  private landmarksGroup = new THREE.Group();
+  private trafficGroup = new THREE.Group();
+
+  private ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+  private sunLight = new THREE.DirectionalLight(0xfff5e4, 1.45);
+  private fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+
+  private ferrisWheel: THREE.Group | null = null;
+  private airportRadar: THREE.Object3D | null = null;
+  private airplane: THREE.Group | null = null;
+  private eternalFlame: THREE.Mesh | null = null;
+  private trafficItems: AnimatedTrafficItem[] = [];
+  private glowMaterials: THREE.MeshStandardMaterial[] = [];
+
+  private showModels = true;
+  private showTraffic = true;
+  private clock = new THREE.Clock();
+
+  onAdd(map: maplibregl.Map, gl: WebGLRenderingContext): void {
+    this.map = map;
+
+    this.scene.add(this.ambientLight);
+    this.sunLight.position.set(0.4, -0.5, 0.85);
+    this.scene.add(this.sunLight);
+    this.fillLight.position.set(-0.6, 0.4, 0.5);
+    this.scene.add(this.fillLight);
+
+    this.scene.add(this.landmarksGroup);
+    this.scene.add(this.trafficGroup);
+
+    this.buildLandmarks();
+    this.buildTrafficPulses();
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: map.getCanvas(),
+      context: gl,
+      antialias: true,
+    });
+    this.renderer.autoClear = false;
+  }
+
+  onRemove(): void {
+    this.renderer = null;
+    this.map = null;
+  }
+
+  setVisibility(showModels: boolean, showTraffic: boolean): void {
+    this.showModels = showModels;
+    this.showTraffic = showTraffic;
+    this.landmarksGroup.visible = showModels;
+    this.trafficGroup.visible = showTraffic;
+  }
+
+  setAtmosphere(mode: AtmosphereMode): void {
+    if (mode === 'day') {
+      this.ambientLight.color.setHex(0xffffff);
+      this.ambientLight.intensity = 0.9;
+      this.sunLight.color.setHex(0xfff8eb);
+      this.sunLight.intensity = 1.5;
+      this.sunLight.position.set(0.4, -0.5, 0.9);
+      this.fillLight.intensity = 0.5;
+      this.glowMaterials.forEach((m) => (m.emissiveIntensity = 0.45));
+    } else if (mode === 'sunset') {
+      this.ambientLight.color.setHex(0xffd4b8);
+      this.ambientLight.intensity = 0.75;
+      this.sunLight.color.setHex(0xff8c42);
+      this.sunLight.intensity = 1.85;
+      this.sunLight.position.set(-0.85, -0.35, 0.4);
+      this.fillLight.color.setHex(0x818cf8);
+      this.fillLight.intensity = 0.65;
+      this.glowMaterials.forEach((m) => (m.emissiveIntensity = 1.1));
+    } else {
+      this.ambientLight.color.setHex(0x60a5fa);
+      this.ambientLight.intensity = 0.45;
+      this.sunLight.color.setHex(0x93c5fd);
+      this.sunLight.intensity = 0.75;
+      this.sunLight.position.set(0.2, 0.5, 0.8);
+      this.fillLight.color.setHex(0x38bdf8);
+      this.fillLight.intensity = 0.85;
+      this.glowMaterials.forEach((m) => (m.emissiveIntensity = 2.0));
+    }
+  }
+
+  private placeAtLngLat(
+    obj: THREE.Object3D,
+    lng: number,
+    lat: number,
+    altitudeMeters = 0,
+    scaleMultiplier = 1
+  ): void {
+    const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], altitudeMeters);
+    const scale = mc.meterInMercatorCoordinateUnits() * scaleMultiplier;
+    obj.position.set(mc.x, mc.y, mc.z ?? 0);
+    obj.scale.set(scale, -scale, scale);
+    // Rotate so Three.js Y-up becomes Z-up in MapLibre Mercator space
+    obj.rotation.x = Math.PI / 2;
+  }
+
+  private createGlowMaterial(color: number, emissive: number): THREE.MeshStandardMaterial {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive,
+      emissiveIntensity: 0.7,
+      roughness: 0.35,
+      metalness: 0.4,
+    });
+    this.glowMaterials.push(mat);
+    return mat;
+  }
+
+  private buildLandmarks(): void {
+    for (const lm of ABAKAN_LANDMARKS) {
+      const group = this.createLandmarkModel(lm);
+      const baseAlt = lm.id === 'samokhval' ? 116 : 0;
+      this.placeAtLngLat(group, lm.coordinates[0], lm.coordinates[1], baseAlt, 1.45);
+      this.landmarksGroup.add(group);
+    }
+
+    // Add animated airplane orbiting Abakan valley near airport
+    const planeGroup = new THREE.Group();
+    const fuselage = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 1.5, 24, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5, roughness: 0.25 })
+    );
+    fuselage.rotation.z = Math.PI / 2;
+    planeGroup.add(fuselage);
+
+    const wing = new THREE.Mesh(
+      new THREE.BoxGeometry(7, 0.6, 26),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4, roughness: 0.3 })
+    );
+    planeGroup.add(wing);
+
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(4, 5.5, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+    );
+    tail.position.set(-10, 2.8, 0);
+    planeGroup.add(tail);
+
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(1.1, 8, 8),
+      this.createGlowMaterial(0xef4444, 0xff2222)
+    );
+    beacon.position.set(0, 2.2, 0);
+    planeGroup.add(beacon);
+
+    this.airplane = planeGroup;
+    this.placeAtLngLat(this.airplane, 91.41, 53.735, 340, 1.8);
+    this.landmarksGroup.add(this.airplane);
+  }
+
+  private createLandmarkModel(lm: AbakanLandmark): THREE.Group {
+    const g = new THREE.Group();
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.55,
+      metalness: 0.1,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+      metalness: 0.88,
+    });
+    const glassMat = this.createGlowMaterial(0x38bdf8, 0x0284c7);
+
+    switch (lm.modelType) {
+      case 'cathedral': {
+        // Spaso-Preobrazhensky Cathedral: cross nave + 5 golden domes + 5-tier bell tower
+        const base = new THREE.Mesh(new THREE.BoxGeometry(34, 6, 38), stoneMat);
+        base.position.y = 3;
+        g.add(base);
+
+        const naveA = new THREE.Mesh(new THREE.BoxGeometry(24, 18, 34), stoneMat);
+        naveA.position.y = 12;
+        g.add(naveA);
+
+        const naveB = new THREE.Mesh(new THREE.BoxGeometry(34, 16, 22), stoneMat);
+        naveB.position.y = 11;
+        g.add(naveB);
+
+        // Central drum & dome
+        const mainDrum = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.8, 9, 16), stoneMat);
+        mainDrum.position.y = 25;
+        g.add(mainDrum);
+        const mainDome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 16, 14), goldMat);
+        mainDome.scale.set(1, 1.35, 1);
+        mainDome.position.y = 32;
+        g.add(mainDome);
+
+        // 4 corner domes
+        const offsets = [
+          [-9, -9],
+          [9, -9],
+          [-9, 9],
+          [9, 9],
+        ];
+        for (const [ox, oz] of offsets) {
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 6, 12), stoneMat);
+          drum.position.set(ox, 22, oz);
+          g.add(drum);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(3.1, 12, 10), goldMat);
+          dome.scale.set(1, 1.35, 1);
+          dome.position.set(ox, 26.5, oz);
+          g.add(dome);
+        }
+
+        // Bell tower
+        const tower1 = new THREE.Mesh(new THREE.BoxGeometry(9, 30, 9), stoneMat);
+        tower1.position.set(0, 15, -21);
+        g.add(tower1);
+        const towerTop = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.2, 10, 12), stoneMat);
+        towerTop.position.set(0, 34, -21);
+        g.add(towerTop);
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(3.5, 11, 12), goldMat);
+        spire.position.set(0, 44, -21);
+        g.add(spire);
+        break;
+      }
+
+      case 'government': {
+        // Government House on Pervomayskaya Square
+        const wingMat = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.5,
+          metalness: 0.15,
+        });
+        const accentMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+
+        const mainBody = new THREE.Mesh(new THREE.BoxGeometry(72, 22, 20), wingMat);
+        mainBody.position.y = 11;
+        g.add(mainBody);
+
+        const leftWing = new THREE.Mesh(new THREE.BoxGeometry(18, 19, 32), wingMat);
+        leftWing.position.set(-27, 9.5, 10);
+        g.add(leftWing);
+
+        const rightWing = new THREE.Mesh(new THREE.BoxGeometry(18, 19, 32), wingMat);
+        rightWing.position.set(27, 9.5, 10);
+        g.add(rightWing);
+
+        const portico = new THREE.Mesh(new THREE.BoxGeometry(26, 25, 8), stoneMat);
+        portico.position.set(0, 12.5, 10);
+        g.add(portico);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(74, 2.5, 22), accentMat);
+        roof.position.y = 23;
+        g.add(roof);
+
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 12, 8), goldMat);
+        spire.position.set(0, 29, 2);
+        g.add(spire);
+
+        // Square plaza pad & monument
+        const plaza = new THREE.Mesh(
+          new THREE.BoxGeometry(58, 1, 34),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 })
+        );
+        plaza.position.set(0, 0.5, 34);
+        g.add(plaza);
+        const monument = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.4, 11, 10), goldMat);
+        monument.position.set(0, 6, 36);
+        g.add(monument);
+        break;
+      }
+
+      case 'museum': {
+        // Circular Khakassian National Museum
+        const outerRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(36, 38, 14, 32),
+          new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.45 })
+        );
+        outerRing.position.y = 7;
+        g.add(outerRing);
+
+        const glassDrum = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 18, 32), glassMat);
+        glassDrum.position.y = 11;
+        g.add(glassDrum);
+
+        const roofCap = new THREE.Mesh(
+          new THREE.ConeGeometry(30, 8, 32),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 })
+        );
+        roofCap.position.y = 24;
+        g.add(roofCap);
+        break;
+      }
+
+      case 'stadium': {
+        // Sayany Stadium bowl + pitch + 4 floodlights
+        const bowl = new THREE.Mesh(
+          new THREE.CylinderGeometry(64, 58, 16, 28, 1, true),
+          new THREE.MeshStandardMaterial({
+            color: 0xcbd5e1,
+            side: THREE.DoubleSide,
+            roughness: 0.55,
+          })
+        );
+        bowl.scale.set(1.25, 1, 0.85);
+        bowl.position.y = 8;
+        g.add(bowl);
+
+        const pitch = new THREE.Mesh(
+          new THREE.BoxGeometry(92, 1.5, 62),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 })
+        );
+        pitch.position.y = 1;
+        g.add(pitch);
+
+        const lightCorners = [
+          [-68, -46],
+          [68, -46],
+          [-68, 46],
+          [68, 46],
+        ];
+        const mastMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6 });
+        const lampMat = this.createGlowMaterial(0xfef08a, 0xfacc15);
+        for (const [lx, lz] of lightCorners) {
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 36, 8), mastMat);
+          mast.position.set(lx, 18, lz);
+          g.add(mast);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 3), lampMat);
+          lamp.position.set(lx, 36, lz);
+          g.add(lamp);
+        }
+        break;
+      }
+
+      case 'ferris': {
+        // Rotating Ferris Wheel in Park of Culture and Rest
+        const legMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5 });
+        const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 34, 8), legMat);
+        leg1.position.set(-7, 16, 0);
+        leg1.rotation.z = -0.22;
+        g.add(leg1);
+        const leg2 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 34, 8), legMat);
+        leg2.position.set(7, 16, 0);
+        leg2.rotation.z = 0.22;
+        g.add(leg2);
+
+        const wheel = new THREE.Group();
+        wheel.position.set(0, 30, 0);
+
+        const rim = new THREE.Mesh(
+          new THREE.TorusGeometry(22, 1.1, 10, 36),
+          this.createGlowMaterial(0x38bdf8, 0x0ea5e9)
+        );
+        wheel.add(rim);
+
+        const innerRim = new THREE.Mesh(
+          new THREE.TorusGeometry(13, 0.6, 8, 24),
+          this.createGlowMaterial(0xf472b6, 0xdb2777)
+        );
+        wheel.add(innerRim);
+
+        const cabinColors = [0x38bdf8, 0xf43f5e, 0xfacc15, 0x34d399, 0xa855f7, 0xfb923c];
+        for (let i = 0; i < 12; i++) {
+          const angle = (i / 12) * Math.PI * 2;
+          const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 44, 6), legMat);
+          spoke.rotation.z = angle;
+          wheel.add(spoke);
+
+          const cabin = new THREE.Mesh(
+            new THREE.BoxGeometry(3.5, 4, 3.5),
+            this.createGlowMaterial(
+              cabinColors[i % cabinColors.length],
+              cabinColors[i % cabinColors.length]
+            )
+          );
+          cabin.position.set(Math.cos(angle) * 22, Math.sin(angle) * 22, 0);
+          wheel.add(cabin);
+        }
+
+        this.ferrisWheel = wheel;
+        g.add(wheel);
+        break;
+      }
+
+      case 'samokhval': {
+        // Memorial complex on top of Samokhval Mountain
+        const plinth = new THREE.Mesh(
+          new THREE.CylinderGeometry(16, 22, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.75 })
+        );
+        plinth.position.y = 4;
+        g.add(plinth);
+
+        const obelisk = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.5, 4.8, 26, 8),
+          new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.45 })
+        );
+        obelisk.position.y = 19;
+        g.add(obelisk);
+
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(4.2), goldMat);
+        crown.position.y = 34;
+        g.add(crown);
+        break;
+      }
+
+      case 'railway': {
+        const stationBody = new THREE.Mesh(
+          new THREE.BoxGeometry(64, 15, 18),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
+        );
+        stationBody.position.y = 7.5;
+        g.add(stationBody);
+
+        const centralTower = new THREE.Mesh(
+          new THREE.BoxGeometry(16, 24, 20),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+        );
+        centralTower.position.y = 12;
+        g.add(centralTower);
+
+        const platform = new THREE.Mesh(
+          new THREE.BoxGeometry(120, 2, 10),
+          new THREE.MeshStandardMaterial({ color: 0x64748b })
+        );
+        platform.position.set(0, 1, -18);
+        g.add(platform);
+        break;
+      }
+
+      case 'airport': {
+        const terminal = new THREE.Mesh(new THREE.BoxGeometry(68, 12, 26), stoneMat);
+        terminal.position.y = 6;
+        g.add(terminal);
+
+        const glassFront = new THREE.Mesh(new THREE.BoxGeometry(58, 9, 4), glassMat);
+        glassFront.position.set(0, 6, 13);
+        g.add(glassFront);
+
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(3, 4.5, 28, 10), stoneMat);
+        tower.position.set(42, 14, -6);
+        g.add(tower);
+
+        const cab = new THREE.Mesh(new THREE.CylinderGeometry(6, 4, 6, 12), glassMat);
+        cab.position.set(42, 29, -6);
+        g.add(cab);
+
+        const radar = new THREE.Mesh(new THREE.BoxGeometry(7, 2, 1), goldMat);
+        radar.position.set(42, 34, -6);
+        this.airportRadar = radar;
+        g.add(radar);
+        break;
+      }
+
+      case 'sportcomplex': {
+        const arena = new THREE.Mesh(new THREE.BoxGeometry(68, 16, 46), stoneMat);
+        arena.position.y = 8;
+        g.add(arena);
+
+        const archRoof = new THREE.Mesh(
+          new THREE.CylinderGeometry(24, 24, 68, 16, 1, false, 0, Math.PI),
+          glassMat
+        );
+        archRoof.rotation.z = Math.PI / 2;
+        archRoof.position.y = 14;
+        g.add(archRoof);
+        break;
+      }
+
+      case 'bridge': {
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(20, 4, 150),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 })
+        );
+        deck.rotation.y = -0.55;
+        deck.position.y = 9;
+        g.add(deck);
+
+        const archMat = this.createGlowMaterial(0x38bdf8, 0x0284c7);
+        for (const offset of [-32, 32]) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(24, 1.5, 8, 24, Math.PI), archMat);
+          arch.rotation.y = Math.PI / 2 - 0.55;
+          arch.position.set(Math.sin(-0.55) * offset, 10, Math.cos(-0.55) * offset);
+          g.add(arch);
+        }
+        break;
+      }
+
+      case 'victory': {
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(20, 4, 20),
+          new THREE.MeshStandardMaterial({ color: 0x475569 })
+        );
+        base.position.y = 2;
+        g.add(base);
+
+        const stele = new THREE.Mesh(
+          new THREE.BoxGeometry(4, 24, 6),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.3 })
+        );
+        stele.position.y = 14;
+        g.add(stele);
+
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(2.5, 6, 10),
+          this.createGlowMaterial(0xf97316, 0xff5500)
+        );
+        flame.position.set(0, 6, 8);
+        this.eternalFlame = flame;
+        g.add(flame);
+        break;
+      }
+
+      default: {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(36, lm.heightMeters * 0.85, 24), stoneMat);
+        body.position.y = (lm.heightMeters * 0.85) / 2;
+        g.add(body);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(38, 3, 26), glassMat);
+        cap.position.y = lm.heightMeters * 0.85 + 1.5;
+        g.add(cap);
+        break;
+      }
+    }
+
+    return g;
+  }
+
+  private buildTrafficPulses(): void {
+    const arterialNames = [
+      'проспект Ленина',
+      'улица Щетинкина',
+      'проспект Дружбы Народов',
+      'улица Кирова',
+      'Трасса Р-257 «Енисей» (Коммунальный мост)',
+    ];
+
+    const pulseGeo = new THREE.SphereGeometry(0.0000008, 8, 8);
+    const colors = [0x38bdf8, 0xfbbf24, 0x34d399, 0xf472b6];
+
+    let idx = 0;
+    for (const feature of ABAKAN_STREETS_GEOJSON.features) {
+      if (feature.geometry.type !== 'LineString') continue;
+      const name = (feature.properties?.name as string) || '';
+      if (!arterialNames.includes(name)) continue;
+
+      const coords = feature.geometry.coordinates as [number, number][];
+      const mercPoints = coords.map(([lng, lat]) => {
+        const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 4);
+        return new THREE.Vector3(mc.x, mc.y, mc.z ?? 0);
+      });
+
+      for (let i = 0; i < 4; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: colors[(idx + i) % colors.length],
+        });
+        const mesh = new THREE.Mesh(pulseGeo, mat);
+        this.trafficGroup.add(mesh);
+        this.trafficItems.push({
+          points: i % 2 === 0 ? mercPoints : [...mercPoints].reverse(),
+          mesh,
+          progress: i * 0.25,
+          speed: 0.08 + (idx % 3) * 0.025,
+        });
+      }
+      idx++;
+    }
+  }
+
+  private updateAnimations(dt: number, elapsed: number): void {
+    if (this.ferrisWheel) {
+      this.ferrisWheel.rotation.z += dt * 0.22;
+    }
+    if (this.airportRadar) {
+      this.airportRadar.rotation.y += dt * 1.4;
+    }
+    if (this.eternalFlame) {
+      const s = 1 + Math.sin(elapsed * 8) * 0.14;
+      this.eternalFlame.scale.set(1, s, 1);
+    }
+    if (this.airplane) {
+      // Gentle elliptical flight path over Abakan valley
+      const angle = elapsed * 0.12;
+      const lng = 91.425 + Math.cos(angle) * 0.042;
+      const lat = 53.732 + Math.sin(angle) * 0.018;
+      this.placeAtLngLat(this.airplane, lng, lat, 360, 1.8);
+      this.airplane.rotation.y = -angle + Math.PI / 2;
+    }
+
+    if (this.showTraffic) {
+      for (const item of this.trafficItems) {
+        item.progress = (item.progress + dt * item.speed) % 1;
+        const pts = item.points;
+        if (pts.length < 2) continue;
+
+        const segFloat = item.progress * (pts.length - 1);
+        const segIdx = Math.min(pts.length - 2, Math.floor(segFloat));
+        const localT = segFloat - segIdx;
+        item.mesh.position.lerpVectors(pts[segIdx], pts[segIdx + 1], localT);
+      }
+    }
+  }
+
+  render(_gl: WebGLRenderingContext, args: maplibregl.CustomRenderMethodInput): void {
+    if (!this.renderer || !this.map) return;
+
+    const dt = Math.min(this.clock.getDelta(), 0.1);
+    const elapsed = this.clock.elapsedTime;
+    this.updateAnimations(dt, elapsed);
+
+    const matrix = new THREE.Matrix4().fromArray(
+      args.defaultProjectionData.mainMatrix as unknown as number[]
+    );
+    this.camera.projectionMatrix = matrix;
+
+    this.renderer.resetState();
+    this.renderer.render(this.scene, this.camera);
+
+    if (this.showModels || this.showTraffic) {
+      this.map.triggerRepaint();
+    }
+  }
+}
