@@ -264,13 +264,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {(
                 [
-                  ['buildings3D', '3D-застройка кварталов'],
-                  ['customModels3D', '3D-архитектура (собор, музей, арена)'],
-                  ['riversAndRelief', 'Реки Абакан/Енисей и гора Самохвал'],
-                  ['streets', 'Улицы, магистрали и ж/д ветка'],
+                  ['buildings3D', 'Реальные 3D-здания (OSM)'],
+                  ['customModels3D', '3D-архитектура с текстурами'],
+                  ['riversAndRelief', '3D-рельеф (Самохвал, долина Енисея)'],
+                  ['streets', 'Подсветка магистралей и ж/д'],
                   ['districts', 'Границы микрорайонов'],
                   ['trafficPulses', 'Анимация транспортных потоков'],
-                  ['labels', 'Подписи районов и объектов'],
+                  ['labels', 'Подписи объектов'],
                 ] as Array<[keyof LayerVisibility, string]>
               ).map(([key, label]) => (
                 <label

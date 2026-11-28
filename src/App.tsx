@@ -5,11 +5,7 @@ import { BottomDock } from './components/BottomDock';
 import { InspectorCard } from './components/InspectorCard';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import {
-  ABAKAN_BUILDINGS_GEOJSON,
-  ABAKAN_CENTER,
-  ABAKAN_LANDMARKS,
-} from './data/abakanGeo';
+import { ABAKAN_CENTER, ABAKAN_LANDMARKS } from './data/abakanGeo';
 import { fetchLiveOsmBuildings } from './map/abakanStyle';
 import type {
   AbakanDistrict,
@@ -35,8 +31,9 @@ const TOUR_STOP_IDS = [
 export const App: React.FC = () => {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
-  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('digital');
-  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>('night');
+  // Default to photorealistic Satellite + real 3D OSM buildings + Daytime sky & lighting
+  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('satellite');
+  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>('day');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -52,7 +49,7 @@ export const App: React.FC = () => {
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>({
     buildings3D: true,
     customModels3D: true,
-    districts: true,
+    districts: false,
     streets: true,
     riversAndRelief: true,
     trafficPulses: true,
@@ -62,9 +59,9 @@ export const App: React.FC = () => {
   const [cameraState, setCameraState] = useState({
     lng: ABAKAN_CENTER[0],
     lat: ABAKAN_CENTER[1],
-    zoom: 13.6,
-    pitch: 58,
-    bearing: -22,
+    zoom: 14.7,
+    pitch: 60,
+    bearing: -20,
   });
 
   const flyToLandmark = useCallback((lm: AbakanLandmark) => {
@@ -105,15 +102,14 @@ export const App: React.FC = () => {
     });
     mapRef.current?.flyTo({
       center: d.center,
-      zoom: 14.3,
-      pitch: 54,
+      zoom: 14.6,
+      pitch: 56,
       bearing: -18,
       duration: 1900,
       essential: true,
     });
   }, []);
 
-  // Automated 3D Drone Tour
   useEffect(() => {
     if (!isTourActive) return;
 
@@ -167,7 +163,7 @@ export const App: React.FC = () => {
     const map = mapRef.current;
     if (!map) return;
     setOsmLoading(true);
-    setOsmStatus('Запрос контуров зданий из OpenStreetMap...');
+    setOsmStatus('Запрос точных контуров зданий из OpenStreetMap...');
     try {
       const geojson = await fetchLiveOsmBuildings(map.getBounds());
       if (geojson.features.length === 0) {
@@ -178,7 +174,7 @@ export const App: React.FC = () => {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Сетевая ошибка';
-      setOsmStatus(`Не удалось загрузить Overpass (${msg}). Используется встроенная 3D-модель.`);
+      setOsmStatus(`Ошибка Overpass (${msg}). Используются векторные 3D-здания OpenFreeMap.`);
     } finally {
       setOsmLoading(false);
     }
@@ -186,7 +182,7 @@ export const App: React.FC = () => {
 
   const handleResetBuildings = useCallback(() => {
     setCustomOsmGeoJSON(null);
-    setOsmStatus('Восстановлена встроенная 3D-застройка Абакана.');
+    setOsmStatus('Используются векторные 3D-здания OpenFreeMap (OSM).');
   }, []);
 
   const currentTourLandmark = isTourActive
@@ -194,9 +190,9 @@ export const App: React.FC = () => {
         ?.shortName ?? null
     : null;
 
-  const buildingCount = customOsmGeoJSON
-    ? customOsmGeoJSON.features.length
-    : ABAKAN_BUILDINGS_GEOJSON.features.length;
+  const buildingsLabel = customOsmGeoJSON
+    ? `Overpass OSM: ${customOsmGeoJSON.features.length} зданий`
+    : 'Реальные 3D-здания OSM';
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-slate-950 select-none">
@@ -263,7 +259,7 @@ export const App: React.FC = () => {
 
       <BottomDock
         camera={cameraState}
-        buildingCount={buildingCount}
+        buildingsLabel={buildingsLabel}
         onSetPitch={(pitch) => mapRef.current?.setPitch(pitch)}
         onResetNorth={() => mapRef.current?.easeTo({ bearing: 0, duration: 600 })}
         onZoomIn={() => mapRef.current?.zoomIn({ duration: 300 })}
@@ -272,9 +268,9 @@ export const App: React.FC = () => {
           setIsTourActive(false);
           mapRef.current?.flyTo({
             center: ABAKAN_CENTER,
-            zoom: 13.4,
-            pitch: 56,
-            bearing: -22,
+            zoom: 14.5,
+            pitch: 60,
+            bearing: -20,
             duration: 1600,
           });
         }}

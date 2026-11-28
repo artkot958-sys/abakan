@@ -14,7 +14,7 @@ interface BottomDockProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetOverview: () => void;
-  buildingCount: number;
+  buildingsLabel: string;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -24,7 +24,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onZoomIn,
   onZoomOut,
   onResetOverview,
-  buildingCount,
+  buildingsLabel,
 }) => {
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-end justify-between gap-2 p-3 sm:px-4">
@@ -38,12 +38,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <span className="text-slate-600">|</span>
         <span>Наклон {Math.round(camera.pitch)}°</span>
         <span className="text-slate-600">|</span>
-        <span className="text-sky-300 font-medium">{buildingCount} 3D-объектов</span>
+        <span className="text-sky-300 font-medium">{buildingsLabel}</span>
       </div>
 
       {/* Camera 3D Controls */}
       <div className="pointer-events-auto ml-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/60 bg-slate-950/85 px-3 py-2 shadow-xl backdrop-blur-xl">
-        {/* 2D -> 3D Tilt Slider */}
         <div className="flex items-center gap-2 pr-2 border-r border-slate-800">
           <span className="text-[11px] font-semibold text-slate-400">2D</span>
           <input
@@ -58,7 +57,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <span className="text-[11px] font-semibold text-sky-400">3D</span>
         </div>
 
-        {/* Zoom & Compass */}
         <button
           onClick={onZoomIn}
           className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
@@ -86,10 +84,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <button
           onClick={onResetOverview}
           className="flex items-center gap-1.5 rounded-xl bg-slate-800/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
-          title="Панорама всего Абакана"
+          title="Панорама Абакана"
         >
           <Home className="h-3.5 w-3.5 text-sky-400" />
-          <span className="hidden sm:inline">Весь Абакан</span>
+          <span className="hidden sm:inline">Центр Абакана</span>
         </button>
       </div>
     </div>

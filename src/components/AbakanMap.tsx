@@ -1,12 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import {
-  ABAKAN_BUILDINGS_GEOJSON,
   ABAKAN_CENTER,
   ABAKAN_DISTRICTS,
   ABAKAN_LANDMARKS,
 } from '../data/abakanGeo';
-import { applyLayerVisibility, buildBaseStyle } from '../map/abakanStyle';
+import { applyLayerVisibility, buildBaseStyle, EMPTY_GEOJSON } from '../map/abakanStyle';
 import { AbakanThreeLayer } from '../map/threeLayer';
 import type {
   AtmosphereMode,
@@ -62,7 +61,6 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
   const customOsmRef = useRef(customOsmGeoJSON);
   customOsmRef.current = customOsmGeoJSON;
 
-  // Initialize MapLibre once
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -70,9 +68,9 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       container: containerRef.current,
       style: buildBaseStyle(mapStyleMode, atmosphere),
       center: ABAKAN_CENTER,
-      zoom: 13.6,
-      pitch: 58,
-      bearing: -22,
+      zoom: 14.7,
+      pitch: 60,
+      bearing: -20,
       maxPitch: 78,
       minZoom: 11.2,
       maxZoom: 18.5,
@@ -98,15 +96,12 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       );
       applyLayerVisibility(map, visibilityRef.current);
 
-      if (customOsmRef.current) {
-        const src = map.getSource('abakan-buildings') as maplibregl.GeoJSONSource | undefined;
-        src?.setData(customOsmRef.current);
-      }
+      const src = map.getSource('abakan-buildings-custom') as maplibregl.GeoJSONSource | undefined;
+      src?.setData(customOsmRef.current ?? EMPTY_GEOJSON);
     };
 
     map.on('style.load', attachThreeAndLayers);
 
-    // Suppress non-fatal external tile failures (e.g. if user is offline)
     map.on('error', (e) => {
       if (e?.error?.message?.includes('Failed to fetch')) {
         return;
@@ -127,9 +122,8 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     map.on('move', emitCamera);
     map.on('load', emitCamera);
 
-    // Interactive click handler
     map.on('click', (e) => {
-      // 1. Check landmark click
+      // 1. Landmarks
       const lmHits = map.queryRenderedFeatures(e.point, {
         layers: ['abakan-landmarks-circle', 'abakan-landmarks-label'].filter((l) =>
           Boolean(map.getLayer(l))
@@ -156,37 +150,40 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
         }
       }
 
-      // 2. Check 3D buildings click
+      // 2. Real OSM 3D Buildings
       const bldLayers = ['abakan-buildings-3d', 'osm-buildings-3d'].filter((l) =>
         Boolean(map.getLayer(l))
       );
       const bldHits = map.queryRenderedFeatures(e.point, { layers: bldLayers });
       if (bldHits.length > 0) {
         const props = bldHits[0].properties || {};
-        const height = Number(props.height ?? props.render_height ?? 14);
+        const height = Number(props.height ?? props.render_height ?? 10);
         const floors = Number(props.floors ?? Math.max(1, Math.round(height / 3.1)));
         const name =
           (props.name as string) ||
           (props['addr:street']
             ? `${props['addr:street']}, ${props['addr:housenumber'] || ''}`
-            : 'Здание Абакана');
+            : 'Здание Абакана (OSM)');
 
         onSelectRef.current({
           title: name,
-          subtitle: (props.district as string) || 'Городская застройка Абакана',
+          subtitle: (props.district as string) || 'OpenStreetMap 3D',
           category: 'building',
           coordinates: [Number(e.lngLat.lng.toFixed(5)), Number(e.lngLat.lat.toFixed(5))],
           address: (props.address as string) || undefined,
           heightMeters: Math.round(height * 10) / 10,
           floors,
           description:
-            'Трёхмерный объект городской среды г. Абакана. Высота и этажность рассчитаны по модели застройки и геоданным квартала.',
+            'Реальный объект городской застройки г. Абакана по данным OpenStreetMap с трёхмерной высотой и рельефом.',
         });
         return;
       }
 
-      // 3. Check district click
-      if (map.getLayer('abakan-districts-fill')) {
+      // 3. Districts (when visible)
+      if (
+        map.getLayer('abakan-districts-fill') &&
+        map.getLayoutProperty('abakan-districts-fill', 'visibility') === 'visible'
+      ) {
         const distHits = map.queryRenderedFeatures(e.point, {
           layers: ['abakan-districts-fill'],
         });
@@ -203,13 +200,11 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
               highlights: [`Население: ${dist.populationEst}`, `Этажность: ${dist.avgFloors}`],
               isDistrict: true,
             });
-            return;
           }
         }
       }
     });
 
-    // Cursor feedback
     map.on('mousemove', (e) => {
       const interactiveLayers = [
         'abakan-landmarks-circle',
@@ -232,7 +227,6 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update map style when mapStyleMode or atmosphere changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -241,7 +235,6 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     threeLayerRef.current?.setAtmosphere(atmosphere);
   }, [mapStyleMode, atmosphere]);
 
-  // Update layer visibility
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -254,17 +247,15 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     );
   }, [layerVisibility]);
 
-  // Update custom OSM GeoJSON buildings when loaded
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
-    const src = map.getSource('abakan-buildings') as maplibregl.GeoJSONSource | undefined;
+    const src = map.getSource('abakan-buildings-custom') as maplibregl.GeoJSONSource | undefined;
     if (src) {
-      src.setData(customOsmGeoJSON ?? ABAKAN_BUILDINGS_GEOJSON);
+      src.setData(customOsmGeoJSON ?? EMPTY_GEOJSON);
     }
   }, [customOsmGeoJSON]);
 
-  // Smooth camera orbit mode
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -281,7 +272,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     const step = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.1);
       lastTime = now;
-      map.setBearing(map.getBearing() + dt * 8);
+      map.setBearing(map.getBearing() + dt * 7);
       orbitFrameRef.current = requestAnimationFrame(step);
     };
     orbitFrameRef.current = requestAnimationFrame(step);
@@ -297,18 +288,6 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
-      {/* Subtle atmospheric sky gradient vignette at top in sunset/night */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-28 transition-opacity duration-500"
-        style={{
-          background:
-            atmosphere === 'night'
-              ? 'linear-gradient(to bottom, rgba(2,6,23,0.72), transparent)'
-              : atmosphere === 'sunset'
-                ? 'linear-gradient(to bottom, rgba(88,28,135,0.28), transparent)'
-                : 'linear-gradient(to bottom, rgba(15,23,42,0.18), transparent)',
-        }}
-      />
     </div>
   );
 };

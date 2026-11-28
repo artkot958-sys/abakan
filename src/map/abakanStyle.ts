@@ -1,14 +1,15 @@
 import type maplibregl from 'maplibre-gl';
 import {
-  ABAKAN_BUILDINGS_GEOJSON,
   ABAKAN_DISTRICTS,
   ABAKAN_LANDMARKS,
-  ABAKAN_PARKS_GEOJSON,
   ABAKAN_STREETS_GEOJSON,
-  ABAKAN_WATER_GEOJSON,
-  SAMOKHVAL_TERRAIN_GEOJSON,
 } from '../data/abakanGeo';
 import type { AtmosphereMode, LayerVisibility, MapStyleMode } from '../types/abakan';
+
+export const EMPTY_GEOJSON: GeoJSON.FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+};
 
 export function getLandmarksGeoJSON(): GeoJSON.FeatureCollection {
   return {
@@ -66,57 +67,122 @@ export function getDistrictCentersGeoJSON(): GeoJSON.FeatureCollection {
   };
 }
 
-export function getThemePalette(atmosphere: AtmosphereMode) {
+export function getSkySpec(atmosphere: AtmosphereMode): maplibregl.SkySpecification {
   if (atmosphere === 'day') {
     return {
-      bg: '#e5e9ef',
-      water: '#38bdf8',
-      waterOutline: '#0284c7',
-      park: '#86efac',
-      parkOutline: '#22c55e',
-      streetPrimary: '#f8fafc',
-      streetSecondary: '#cbd5e1',
-      streetCasing: '#64748b',
-      highway: '#fbbf24',
-      buildingLow: '#cbd5e1',
-      buildingMid: '#94a3b8',
-      buildingHigh: '#60a5fa',
-      textColor: '#0f172a',
-      textHalo: '#f8fafc',
+      'sky-color': '#60a5fa',
+      'sky-horizon-blend': 0.55,
+      'horizon-color': '#dbeafe',
+      'horizon-fog-blend': 0.65,
+      'fog-color': '#cbd5e1',
+      'fog-ground-blend': 0.35,
+      'atmosphere-blend': 0.75,
     };
   }
   if (atmosphere === 'sunset') {
     return {
-      bg: '#1c192b',
-      water: '#1e3a5f',
-      waterOutline: '#fb923c',
-      park: '#1e3a2f',
-      parkOutline: '#34d399',
+      'sky-color': '#312e81',
+      'sky-horizon-blend': 0.6,
+      'horizon-color': '#fb923c',
+      'horizon-fog-blend': 0.7,
+      'fog-color': '#7c2d12',
+      'fog-ground-blend': 0.35,
+      'atmosphere-blend': 0.85,
+    };
+  }
+  return {
+    'sky-color': '#020617',
+    'sky-horizon-blend': 0.55,
+    'horizon-color': '#1e293b',
+    'horizon-fog-blend': 0.7,
+    'fog-color': '#0f172a',
+    'fog-ground-blend': 0.4,
+    'atmosphere-blend': 0.85,
+  };
+}
+
+export function getLightSpec(atmosphere: AtmosphereMode): maplibregl.LightSpecification {
+  if (atmosphere === 'day') {
+    return {
+      anchor: 'viewport',
+      color: '#fffbeb',
+      intensity: 0.65,
+      position: [1.4, 195, 42],
+    };
+  }
+  if (atmosphere === 'sunset') {
+    return {
+      anchor: 'viewport',
+      color: '#fdba74',
+      intensity: 0.75,
+      position: [1.5, 255, 24],
+    };
+  }
+  return {
+    anchor: 'viewport',
+    color: '#93c5fd',
+    intensity: 0.5,
+    position: [1.2, 160, 50],
+  };
+}
+
+export function getThemePalette(atmosphere: AtmosphereMode, mode: MapStyleMode) {
+  if (mode === 'satellite') {
+    return {
+      bg: '#101820',
+      buildingLow: atmosphere === 'night' ? '#334155' : '#e2e8f0',
+      buildingMid: atmosphere === 'night' ? '#475569' : '#cbd5e1',
+      buildingHigh: atmosphere === 'night' ? '#38bdf8' : '#93c5fd',
+      streetPrimary: '#fbbf24',
+      streetSecondary: '#94a3b8',
+      textColor: '#ffffff',
+      textHalo: '#0f172a',
+    };
+  }
+  if (mode === 'digital') {
+    return {
+      bg: '#070d18',
+      buildingLow: '#1e293b',
+      buildingMid: '#1d4ed8',
+      buildingHigh: '#38bdf8',
+      streetPrimary: '#38bdf8',
+      streetSecondary: '#1e3a5f',
+      textColor: '#e0f2fe',
+      textHalo: '#020617',
+    };
+  }
+  // osm3d
+  if (atmosphere === 'day') {
+    return {
+      bg: '#e2e8f0',
+      buildingLow: '#e2e8f0',
+      buildingMid: '#cbd5e1',
+      buildingHigh: '#60a5fa',
       streetPrimary: '#f59e0b',
+      streetSecondary: '#94a3b8',
+      textColor: '#0f172a',
+      textHalo: '#ffffff',
+    };
+  }
+  if (atmosphere === 'sunset') {
+    return {
+      bg: '#1e1b2e',
+      buildingLow: '#475569',
+      buildingMid: '#64748b',
+      buildingHigh: '#f97316',
+      streetPrimary: '#fb923c',
       streetSecondary: '#6366f1',
-      streetCasing: '#0f172a',
-      highway: '#fb7185',
-      buildingLow: '#334155',
-      buildingMid: '#475569',
-      buildingHigh: '#c084fc',
       textColor: '#fef3c7',
       textHalo: '#0f172a',
     };
   }
-  // night
   return {
     bg: '#090f1d',
-    water: '#0c2340',
-    waterOutline: '#0ea5e9',
-    park: '#0c2922',
-    parkOutline: '#10b981',
-    streetPrimary: '#38bdf8',
-    streetSecondary: '#1e3a5f',
-    streetCasing: '#020617',
-    highway: '#f59e0b',
     buildingLow: '#1e293b',
-    buildingMid: '#26354d',
-    buildingHigh: '#0ea5e9',
+    buildingMid: '#334155',
+    buildingHigh: '#38bdf8',
+    streetPrimary: '#38bdf8',
+    streetSecondary: '#334155',
     textColor: '#f1f5f9',
     textHalo: '#020617',
   };
@@ -126,42 +192,46 @@ export function buildBaseStyle(
   mode: MapStyleMode,
   atmosphere: AtmosphereMode
 ): maplibregl.StyleSpecification {
-  const p = getThemePalette(atmosphere);
+  const p = getThemePalette(atmosphere, mode);
+
+  const cartoTileUrl =
+    mode === 'digital' || atmosphere === 'night'
+      ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
+      : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
 
   const sources: Record<string, maplibregl.SourceSpecification> = {
-    'abakan-water': { type: 'geojson', data: ABAKAN_WATER_GEOJSON },
-    'abakan-terrain': { type: 'geojson', data: SAMOKHVAL_TERRAIN_GEOJSON },
-    'abakan-parks': { type: 'geojson', data: ABAKAN_PARKS_GEOJSON },
-    'abakan-districts': { type: 'geojson', data: getDistrictsGeoJSON() },
-    'abakan-district-centers': { type: 'geojson', data: getDistrictCentersGeoJSON() },
-    'abakan-streets': { type: 'geojson', data: ABAKAN_STREETS_GEOJSON },
-    'abakan-buildings': { type: 'geojson', data: ABAKAN_BUILDINGS_GEOJSON },
-    'abakan-landmarks': { type: 'geojson', data: getLandmarksGeoJSON() },
-  };
-
-  if (mode === 'satellite') {
-    sources['esri-satellite'] = {
+    'terrain-dem': {
+      type: 'raster-dem',
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 15,
+      encoding: 'terrarium',
+      attribution: '© AWS Terrain Tiles',
+    },
+    openfreemap: {
+      type: 'vector',
+      url: 'https://tiles.openfreemap.org/planet',
+    },
+    'esri-satellite': {
       type: 'raster',
       tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       ],
       tileSize: 256,
       attribution: 'Esri World Imagery',
-    };
-  }
-
-  if (mode === 'osm3d') {
-    sources['osm-raster'] = {
+    },
+    'carto-basemap': {
       type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tiles: [cartoTileUrl],
       tileSize: 256,
-      attribution: '© OpenStreetMap contributors',
-    };
-    sources['openfreemap'] = {
-      type: 'vector',
-      url: 'https://tiles.openfreemap.org/planet',
-    };
-  }
+      attribution: '© OpenStreetMap · CARTO',
+    },
+    'abakan-districts': { type: 'geojson', data: getDistrictsGeoJSON() },
+    'abakan-district-centers': { type: 'geojson', data: getDistrictCentersGeoJSON() },
+    'abakan-streets': { type: 'geojson', data: ABAKAN_STREETS_GEOJSON },
+    'abakan-buildings-custom': { type: 'geojson', data: EMPTY_GEOJSON },
+    'abakan-landmarks': { type: 'geojson', data: getLandmarksGeoJSON() },
+  };
 
   const layers: maplibregl.LayerSpecification[] = [
     {
@@ -171,125 +241,71 @@ export function buildBaseStyle(
     },
   ];
 
+  // Textured Ground Basemap Layer (Always textured!)
   if (mode === 'satellite') {
     layers.push({
       id: 'satellite-tiles',
       type: 'raster',
       source: 'esri-satellite',
       paint: {
-        'raster-opacity': atmosphere === 'night' ? 0.52 : atmosphere === 'sunset' ? 0.78 : 0.95,
-        'raster-saturation': atmosphere === 'night' ? -0.35 : 0.05,
+        'raster-opacity': atmosphere === 'night' ? 0.58 : atmosphere === 'sunset' ? 0.85 : 1.0,
+        'raster-saturation': atmosphere === 'night' ? -0.35 : 0.1,
+        'raster-contrast': 0.08,
       },
     });
-  }
-
-  if (mode === 'osm3d') {
+  } else {
     layers.push({
-      id: 'osm-tiles',
+      id: 'carto-tiles',
       type: 'raster',
-      source: 'osm-raster',
+      source: 'carto-basemap',
       paint: {
-        'raster-opacity': atmosphere === 'night' ? 0.32 : atmosphere === 'sunset' ? 0.55 : 0.85,
-        'raster-saturation': atmosphere === 'night' ? -0.5 : -0.1,
+        'raster-opacity': mode === 'digital' ? 0.82 : 0.98,
+        'raster-saturation': mode === 'digital' ? -0.2 : 0.05,
       },
     });
   }
 
-  // Built-in rivers & water bodies (especially helpful in Digital mode or when OSM tiles are loading)
+  // Natural 3D Hillshade relief from AWS Terrarium DEM
+  layers.push({
+    id: 'abakan-hillshade',
+    type: 'hillshade',
+    source: 'terrain-dem',
+    paint: {
+      'hillshade-exaggeration': 0.45,
+      'hillshade-shadow-color': '#0f172a',
+      'hillshade-highlight-color': atmosphere === 'sunset' ? '#fdba74' : '#ffffff',
+      'hillshade-accent-color': '#334155',
+    },
+  });
+
+  // Optional district boundaries (off by default, toggleable in Layers)
   layers.push(
-    {
-      id: 'abakan-water-fill',
-      type: 'fill',
-      source: 'abakan-water',
-      paint: {
-        'fill-color': p.water,
-        'fill-opacity': mode === 'digital' ? 0.92 : 0.35,
-      },
-    },
-    {
-      id: 'abakan-water-outline',
-      type: 'line',
-      source: 'abakan-water',
-      paint: {
-        'line-color': p.waterOutline,
-        'line-width': 1.5,
-        'line-opacity': mode === 'digital' ? 0.75 : 0.45,
-      },
-    },
-    {
-      id: 'abakan-parks-fill',
-      type: 'fill',
-      source: 'abakan-parks',
-      paint: {
-        'fill-color': p.park,
-        'fill-opacity': mode === 'digital' ? 0.75 : 0.25,
-      },
-    },
-    {
-      id: 'abakan-parks-outline',
-      type: 'line',
-      source: 'abakan-parks',
-      paint: {
-        'line-color': p.parkOutline,
-        'line-width': 1.5,
-        'line-opacity': 0.55,
-      },
-    },
-    // Districts polygon highlight
     {
       id: 'abakan-districts-fill',
       type: 'fill',
       source: 'abakan-districts',
+      layout: { visibility: 'none' },
       paint: {
         'fill-color': ['get', 'color'],
-        'fill-opacity': 0.1,
+        'fill-opacity': 0.14,
       },
     },
     {
       id: 'abakan-districts-line',
       type: 'line',
       source: 'abakan-districts',
+      layout: { visibility: 'none' },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': 1.8,
+        'line-width': 2,
         'line-dasharray': [3, 2],
-        'line-opacity': 0.65,
+        'line-opacity': 0.75,
       },
-    },
-    // Samokhval Mountain 3D relief
-    {
-      id: 'abakan-terrain-3d',
-      type: 'fill-extrusion',
-      source: 'abakan-terrain',
-      paint: {
-        'fill-extrusion-color': ['get', 'color'],
-        'fill-extrusion-height': ['get', 'height'],
-        'fill-extrusion-base': ['get', 'base'],
-        'fill-extrusion-opacity': mode === 'digital' ? 0.88 : 0.48,
-      },
-    },
-    // Streets & Railways
-    {
-      id: 'abakan-streets-casing',
-      type: 'line',
-      source: 'abakan-streets',
-      filter: ['!=', ['get', 'kind'], 'railway'],
-      paint: {
-        'line-color': p.streetCasing,
-        'line-width': [
-          'match',
-          ['get', 'kind'],
-          'primary',
-          7,
-          'highway',
-          8,
-          'runway',
-          14,
-          4.5,
-        ],
-        'line-opacity': mode === 'digital' ? 0.85 : 0.35,
-      },
-    },
+    }
+  );
+
+  // Arterial highlights & railway
+  layers.push(
     {
       id: 'abakan-streets-line',
       type: 'line',
@@ -302,23 +318,11 @@ export function buildBaseStyle(
           'primary',
           p.streetPrimary,
           'highway',
-          p.highway,
-          'runway',
-          '#64748b',
+          '#f59e0b',
           p.streetSecondary,
         ],
-        'line-width': [
-          'match',
-          ['get', 'kind'],
-          'primary',
-          3.8,
-          'highway',
-          4.5,
-          'runway',
-          10,
-          2,
-        ],
-        'line-opacity': mode === 'digital' ? 0.92 : 0.6,
+        'line-width': ['match', ['get', 'kind'], 'primary', 2.8, 'highway', 3.4, 1.5],
+        'line-opacity': mode === 'digital' ? 0.72 : 0.32,
       },
     },
     {
@@ -328,69 +332,87 @@ export function buildBaseStyle(
       filter: ['==', ['get', 'kind'], 'railway'],
       paint: {
         'line-color': '#f43f5e',
-        'line-width': 2.5,
+        'line-width': 2.2,
         'line-dasharray': [2, 2],
-        'line-opacity': 0.85,
+        'line-opacity': 0.75,
       },
     }
   );
 
-  // Real OpenFreeMap 3D buildings layer when in osm3d mode
-  if (mode === 'osm3d') {
-    layers.push({
-      id: 'osm-buildings-3d',
-      type: 'fill-extrusion',
-      source: 'openfreemap',
-      'source-layer': 'building',
-      minzoom: 12.5,
-      paint: {
-        'fill-extrusion-color': [
-          'interpolate',
-          ['linear'],
-          ['coalesce', ['get', 'render_height'], 12],
-          0,
-          p.buildingLow,
-          20,
-          p.buildingMid,
-          45,
-          p.buildingHigh,
-        ],
-        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
-        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-        'fill-extrusion-opacity': 0.88,
-      },
-    });
-  }
+  // REAL OpenStreetMap 3D buildings from OpenFreeMap across ALL modes!
+  layers.push({
+    id: 'osm-buildings-3d',
+    type: 'fill-extrusion',
+    source: 'openfreemap',
+    'source-layer': 'building',
+    minzoom: 12,
+    filter: ['!=', ['get', 'hide_3d'], true],
+    paint: {
+      'fill-extrusion-color': [
+        'interpolate',
+        ['linear'],
+        ['coalesce', ['get', 'render_height'], 10],
+        0,
+        p.buildingLow,
+        18,
+        p.buildingMid,
+        36,
+        p.buildingHigh,
+      ],
+      'fill-extrusion-height': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        0,
+        13,
+        ['coalesce', ['get', 'render_height'], 10],
+      ],
+      'fill-extrusion-base': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        0,
+        13,
+        ['coalesce', ['get', 'render_min_height'], 0],
+      ],
+      'fill-extrusion-vertical-gradient': true,
+      'fill-extrusion-opacity': mode === 'satellite' ? 0.84 : 0.92,
+    },
+  });
 
-  // Built-in / Overpass-hydrated Abakan 3D buildings layer
+  // Optional Overpass Live-Loaded detailed buildings override layer
   layers.push({
     id: 'abakan-buildings-3d',
     type: 'fill-extrusion',
-    source: 'abakan-buildings',
+    source: 'abakan-buildings-custom',
     paint: {
       'fill-extrusion-color': [
         'interpolate',
         ['linear'],
         ['get', 'height'],
-        5,
+        4,
         p.buildingLow,
-        22,
+        18,
         p.buildingMid,
-        38,
+        35,
         p.buildingHigh,
       ],
       'fill-extrusion-height': ['get', 'height'],
       'fill-extrusion-base': ['coalesce', ['get', 'base'], 0],
-      'fill-extrusion-opacity': mode === 'osm3d' ? 0.42 : mode === 'satellite' ? 0.65 : 0.9,
+      'fill-extrusion-vertical-gradient': true,
+      'fill-extrusion-opacity': 0.92,
     },
   });
 
-  // District labels
+  // District labels (hidden unless districts toggled on)
   layers.push({
     id: 'abakan-district-labels',
     type: 'symbol',
     source: 'abakan-district-centers',
     layout: {
+      visibility: 'none',
       'text-field': ['get', 'name'],
       'text-size': 12,
       'text-transform': 'uppercase',
@@ -404,7 +426,7 @@ export function buildBaseStyle(
     },
   });
 
-  // Landmark points & labels
+  // Landmark pins & labels
   layers.push(
     {
       id: 'abakan-landmarks-circle',
@@ -412,7 +434,7 @@ export function buildBaseStyle(
       source: 'abakan-landmarks',
       paint: {
         'circle-radius': 6,
-        'circle-color': '#38bdf8',
+        'circle-color': '#0ea5e9',
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': 2,
       },
@@ -424,14 +446,14 @@ export function buildBaseStyle(
       layout: {
         'text-field': ['get', 'name'],
         'text-size': 12,
-        'text-offset': [0, 1.4],
+        'text-offset': [0, 1.3],
         'text-anchor': 'top',
         'text-optional': true,
       },
       paint: {
         'text-color': p.textColor,
         'text-halo-color': p.textHalo,
-        'text-halo-width': 2,
+        'text-halo-width': 2.2,
       },
     }
   );
@@ -440,6 +462,12 @@ export function buildBaseStyle(
     version: 8,
     sources,
     layers,
+    terrain: {
+      source: 'terrain-dem',
+      exaggeration: 1.4,
+    },
+    sky: getSkySpec(atmosphere),
+    light: getLightSpec(atmosphere),
   };
 }
 
@@ -457,15 +485,17 @@ export function applyLayerVisibility(map: maplibregl.Map, vis: LayerVisibility):
   setVis('abakan-districts-line', vis.districts);
   setVis('abakan-district-labels', vis.districts && vis.labels);
 
-  setVis('abakan-streets-casing', vis.streets);
   setVis('abakan-streets-line', vis.streets);
   setVis('abakan-railway-line', vis.streets);
 
-  setVis('abakan-water-fill', vis.riversAndRelief);
-  setVis('abakan-water-outline', vis.riversAndRelief);
-  setVis('abakan-terrain-3d', vis.riversAndRelief);
-  setVis('abakan-parks-fill', vis.riversAndRelief);
-  setVis('abakan-parks-outline', vis.riversAndRelief);
+  setVis('abakan-hillshade', vis.riversAndRelief);
+  if (vis.riversAndRelief) {
+    if (!map.getTerrain() && map.getSource('terrain-dem')) {
+      map.setTerrain({ source: 'terrain-dem', exaggeration: 1.4 });
+    }
+  } else if (map.getTerrain()) {
+    map.setTerrain(null);
+  }
 
   setVis('abakan-landmarks-circle', vis.labels);
   setVis('abakan-landmarks-label', vis.labels);
@@ -480,9 +510,8 @@ export async function fetchLiveOsmBuildings(
   const n = Math.min(53.78, bounds.getNorth());
   const e = Math.min(91.54, bounds.getEast());
 
-  // Cap query box size so Overpass stays fast
-  const latSpan = Math.min(0.035, n - s);
-  const lonSpan = Math.min(0.055, e - w);
+  const latSpan = Math.min(0.03, n - s);
+  const lonSpan = Math.min(0.05, e - w);
   const cLat = (s + n) / 2;
   const cLon = (w + e) / 2;
   const bbox = `${(cLat - latSpan / 2).toFixed(5)},${(cLon - lonSpan / 2).toFixed(5)},${(
@@ -538,7 +567,8 @@ export async function fetchLiveOsmBuildings(
     const tags = el.tags ?? {};
     const levelsRaw = Number(tags['building:levels'] || 0);
     const heightRaw = Number(String(tags['height'] || '').replace(/[^\d.]/g, ''));
-    const floors = levelsRaw > 0 ? levelsRaw : heightRaw > 0 ? Math.max(1, Math.round(heightRaw / 3.1)) : 3;
+    const floors =
+      levelsRaw > 0 ? levelsRaw : heightRaw > 0 ? Math.max(1, Math.round(heightRaw / 3.1)) : 3;
     const height = heightRaw > 0 ? heightRaw : floors * 3.2;
 
     const street = tags['addr:street'] || '';
