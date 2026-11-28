@@ -877,14 +877,56 @@ export function applyLayerVisibility(
   setVis('abakan-landmarks-label', vis.labels);
 }
 
+interface CuratedPoiHint {
+  coords: [number, number];
+  category: BuildingCategory;
+  name: string;
+}
+
+const ABAKAN_POI_HINTS: CuratedPoiHint[] = [
+  { coords: [91.4445, 53.7204], category: 'hotel', name: 'Гостиница «Абакан»' },
+  { coords: [91.437, 53.7255], category: 'hotel', name: 'Гостиница «Хакасия»' },
+  { coords: [91.4485, 53.733], category: 'hotel', name: 'Бизнес-отель «Азия»' },
+  { coords: [91.4397, 53.7362], category: 'hotel', name: 'Гостиница «Дружба»' },
+  { coords: [91.4335, 53.7408], category: 'hotel', name: 'Гостиница «Сибирь»' },
+  { coords: [91.446, 53.727], category: 'hotel', name: 'Гостиница «Персона»' },
+  { coords: [91.439, 53.7152], category: 'hotel', name: 'Гостиница «Анзас»' },
+  { coords: [91.443, 53.7242], category: 'shop', name: 'ЦУМ «Абакан»' },
+  { coords: [91.4325, 53.7365], category: 'shop', name: 'ТРЦ «Калина»' },
+  { coords: [91.4403, 53.7315], category: 'shop', name: 'ТЦ «Орбита»' },
+  { coords: [91.429, 53.7385], category: 'shop', name: 'ТЦ «Европа»' },
+  { coords: [91.425, 53.7428], category: 'shop', name: 'ТК «Поляна»' },
+  { coords: [91.448, 53.7224], category: 'shop', name: 'ТЦ «Доминион»' },
+];
+
 function classifyOsmBuilding(tags: Record<string, string>, floors: number): BuildingCategory {
   const bType = (tags['building'] || '').toLowerCase();
+  const tourism = (tags['tourism'] || '').toLowerCase();
   const amenity = (tags['amenity'] || '').toLowerCase();
+  const name = (tags['name'] || '').toLowerCase();
+
+  if (
+    bType === 'hotel' ||
+    ['hotel', 'hostel', 'guest_house', 'motel'].includes(tourism) ||
+    name.includes('гостиниц') ||
+    name.includes('отель') ||
+    name.includes('хостел')
+  ) {
+    return 'hotel';
+  }
 
   if (
     tags['shop'] ||
     ['retail', 'commercial', 'supermarket', 'kiosk', 'mall'].includes(bType) ||
-    ['cafe', 'restaurant', 'bank', 'pharmacy', 'marketplace'].includes(amenity)
+    ['cafe', 'restaurant', 'bank', 'pharmacy', 'marketplace'].includes(amenity) ||
+    name.includes('тц ') ||
+    name.includes('трц') ||
+    name.includes('магазин') ||
+    name.includes('супермаркет') ||
+    name.includes('командор') ||
+    name.includes('пятерочка') ||
+    name.includes('красный яр') ||
+    name.includes('светофор')
   ) {
     return 'shop';
   }
@@ -920,11 +962,174 @@ export interface ThreeCityFetchResult {
   geojson: GeoJSON.FeatureCollection;
 }
 
+// Instant zero-latency extraction from already-loaded OpenFreeMap vector tiles!
+export function extractBuildingsFromMapSource(map: maplibregl.Map): ThreeCityFetchResult {
+  const rawBuildings = map.querySourceFeatures('openfreemap', { sourceLayer: 'building' });
+  const rawPois = map.querySourceFeatures('openfreemap', { sourceLayer: 'poi' });
+
+  const poiList: Array<{ lng: number; lat: number; category: BuildingCategory; name?: string }> =
+    ABAKAN_POI_HINTS.map((h) => ({
+      lng: h.coords[0],
+      lat: h.coords[1],
+      category: h.category,
+      name: h.name,
+    }));
+
+  for (const poi of rawPois) {
+    if (poi.geometry.type !== 'Point') continue;
+    const [lng, lat] = poi.geometry.coordinates as [number, number];
+    const pClass = String(poi.properties?.class || '').toLowerCase();
+    const pSub = String(poi.properties?.subclass || '').toLowerCase();
+    const pName = (poi.properties?.['name:ru'] || poi.properties?.name || '') as string;
+    const pLower = pName.toLowerCase();
+
+    if (
+      pClass === 'lodging' ||
+      ['hotel', 'hostel', 'guest_house', 'motel'].includes(pSub) ||
+      pLower.includes('гостиниц') ||
+      pLower.includes('отель')
+    ) {
+      poiList.push({ lng, lat, category: 'hotel', name: pName || 'Гостиница' });
+    } else if (
+      ['shop', 'grocery', 'clothing', 'shopping_mall', 'fast_food', 'cafe', 'restaurant'].includes(
+        pClass
+      ) ||
+      ['supermarket', 'convenience', 'mall', 'department_store', 'cafe', 'restaurant'].includes(pSub)
+    ) {
+      poiList.push({ lng, lat, category: 'shop', name: pName || 'Магазин' });
+    } else if (['school', 'college', 'hospital'].includes(pClass)) {
+      poiList.push({ lng, lat, category: 'civic', name: pName || 'Соцобъект' });
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  const buildings: OsmBuildingData[] = [];
+  const features: GeoJSON.Feature[] = [];
+  let syntheticId = 1;
+
+  for (const f of rawBuildings) {
+    const props = f.properties || {};
+    if (props['hide_3d'] === true || props['hide_3d'] === 'true') continue;
+
+    let ring: [number, number][] | null = null;
+    if (f.geometry.type === 'Polygon' && f.geometry.coordinates[0]) {
+      ring = f.geometry.coordinates[0] as [number, number][];
+    } else if (f.geometry.type === 'MultiPolygon' && f.geometry.coordinates[0]?.[0]) {
+      ring = f.geometry.coordinates[0][0] as [number, number][];
+    }
+    if (!ring || ring.length < 4) continue;
+
+    let cx = 0;
+    let cz = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      cx += ring[i][0];
+      cz += ring[i][1];
+    }
+    cx /= ring.length - 1;
+    cz /= ring.length - 1;
+
+    const dedupKey = `${cx.toFixed(5)}:${cz.toFixed(5)}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+
+    const h = Math.max(4, Number(props['render_height'] ?? 10));
+    const floors = Math.max(1, Math.round(h / 3.1));
+    const id = typeof f.id === 'number' ? f.id : syntheticId++;
+
+    // Match nearest POI within ~32m
+    let category: BuildingCategory =
+      floors <= 2 ? 'house' : h >= 26 ? 'apartment' : 'apartment';
+    let matchedName: string | undefined;
+
+    for (const p of poiList) {
+      if (Math.abs(p.lng - cx) < 0.00042 && Math.abs(p.lat - cz) < 0.00028) {
+        category = p.category;
+        matchedName = p.name;
+        break;
+      }
+    }
+
+    // Heuristic for wide low commercial malls if no POI tag loaded
+    if (category === 'house' && ring.length >= 4) {
+      let minLon = Infinity;
+      let maxLon = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const [lon, lat] of ring) {
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+      const approxW = (maxLon - minLon) * 65000;
+      const approxD = (maxLat - minLat) * 111000;
+      if (approxW * approxD > 950) {
+        category = h <= 11 ? 'shop' : 'apartment';
+      }
+    }
+
+    const name =
+      matchedName ||
+      (category === 'hotel'
+        ? 'Гостиница / Отель'
+        : category === 'shop'
+          ? 'Магазин / ТЦ'
+          : category === 'house'
+            ? 'Жилой дом'
+            : category === 'civic'
+              ? 'Социальный объект'
+              : 'Многоквартирный дом');
+
+    buildings.push({
+      id,
+      coords: ring,
+      height: Math.round(h * 10) / 10,
+      floors,
+      category,
+      name,
+    });
+
+    features.push({
+      type: 'Feature',
+      id,
+      properties: {
+        id: `vec-${id}`,
+        name,
+        district:
+          category === 'hotel'
+            ? 'Гостиница / Отель'
+            : category === 'shop'
+              ? 'Магазин и торговля'
+              : category === 'house'
+                ? 'Частный дом'
+                : category === 'civic'
+                  ? 'Социальный объект'
+                  : 'Жилой дом',
+        height: Math.round(h * 10) / 10,
+        floors,
+        category,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [ring],
+      },
+    });
+  }
+
+  return {
+    buildings,
+    geojson: {
+      type: 'FeatureCollection',
+      features,
+    },
+  };
+}
+
 export async function fetchThreeCityBuildings(
   centerLng: number,
   centerLat: number,
-  radiusLat = 0.011,
-  radiusLon = 0.018
+  radiusLat = 0.01,
+  radiusLon = 0.016
 ): Promise<ThreeCityFetchResult> {
   const s = Math.max(53.67, centerLat - radiusLat);
   const w = Math.max(91.34, centerLng - radiusLon);
@@ -932,16 +1137,33 @@ export async function fetchThreeCityBuildings(
   const e = Math.min(91.54, centerLng + radiusLon);
 
   const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
-  const query = `[out:json][timeout:20];(way["building"](${bbox}););out body;>;out skel qt;`;
+  const query = `[out:json][timeout:12];(way["building"](${bbox}););out body;>;out skel qt;`;
 
-  const resp = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    body: `data=${encodeURIComponent(query)}`,
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-  });
+  const endpoints = [
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+  ];
 
-  if (!resp.ok) {
-    throw new Error(`Overpass HTTP ${resp.status}`);
+  let resp: Response | null = null;
+  for (const url of endpoints) {
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(7500),
+      });
+      if (r.ok) {
+        resp = r;
+        break;
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+
+  if (!resp) {
+    throw new Error('Overpass mirrors unavailable');
   }
 
   const data = (await resp.json()) as {
@@ -1009,15 +1231,19 @@ export async function fetchThreeCityBuildings(
     const shopLabel = tags['shop'] ? `Магазин (${tags['shop']})` : undefined;
     const name =
       tags['name'] ||
-      (category === 'shop' && addr
-        ? `Магазин · ${addr}`
-        : addr
-          ? `${addr}`
-          : category === 'shop'
-            ? 'Торговое здание / Магазин'
-            : category === 'house'
-              ? 'Жилой дом'
-              : 'Многоквартирный дом');
+      (category === 'hotel'
+        ? addr
+          ? `Гостиница · ${addr}`
+          : 'Гостиница / Отель'
+        : category === 'shop' && addr
+          ? `Магазин · ${addr}`
+          : addr
+            ? `${addr}`
+            : category === 'shop'
+              ? 'Торговое здание / Магазин'
+              : category === 'house'
+                ? 'Жилой дом'
+                : 'Многоквартирный дом');
 
     buildings.push({
       id: el.id,
@@ -1038,15 +1264,17 @@ export async function fetchThreeCityBuildings(
         name,
         address: addr,
         district:
-          category === 'shop'
-            ? shopLabel || 'Торговля и магазины'
-            : category === 'house'
-              ? 'Малоэтажная застройка'
-              : category === 'civic'
-                ? 'Социальный объект'
-                : category === 'industrial'
-                  ? 'Промзона / склад'
-                  : 'Многоквартирный дом',
+          category === 'hotel'
+            ? 'Гостиница / Отель'
+            : category === 'shop'
+              ? shopLabel || 'Торговля и магазины'
+              : category === 'house'
+                ? 'Малоэтажная застройка'
+                : category === 'civic'
+                  ? 'Социальный объект'
+                  : category === 'industrial'
+                    ? 'Промзона / склад'
+                    : 'Многоквартирный дом',
         height: Math.round(height * 10) / 10,
         floors,
         category,

@@ -252,6 +252,21 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.buildLandmarks();
     this.buildTrafficPulses();
 
+    this.landmarksGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.frustumCulled = false;
+        if (mesh.material && !Array.isArray(mesh.material)) {
+          mesh.material.side = THREE.DoubleSide;
+        }
+      }
+    });
+    this.trafficGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).frustumCulled = false;
+      }
+    });
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: map.getCanvas(),
       context: gl,

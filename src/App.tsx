@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
 import { AbakanMap } from './components/AbakanMap';
 import { BottomDock } from './components/BottomDock';
+import { FirstPersonHUD } from './components/FirstPersonHUD';
 import { InspectorCard } from './components/InspectorCard';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -39,6 +40,11 @@ export const App: React.FC = () => {
   );
   const [isOrbiting, setIsOrbiting] = useState(false);
   const [isTourActive, setIsTourActive] = useState(false);
+  const [firstPersonMode, setFirstPersonMode] = useState(false);
+  const [firstPersonFast, setFirstPersonFast] = useState(false);
+  const [holdWalkAction, setHoldWalkAction] = useState<
+    'forward' | 'backward' | 'left' | 'right' | 'turnLeft' | 'turnRight' | null
+  >(null);
   const [tourIndex, setTourIndex] = useState(0);
 
   const [selectedInfo, setSelectedInfo] = useState<SelectedFeatureInfo | null>(null);
@@ -186,6 +192,42 @@ export const App: React.FC = () => {
     setOsmStatus('Используются векторные 3D-здания OpenFreeMap (OSM).');
   }, []);
 
+  const handleToggleFirstPerson = useCallback(() => {
+    setIsTourActive(false);
+    setIsOrbiting(false);
+    setFirstPersonMode((prev) => {
+      const next = !prev;
+      if (prev && mapRef.current) {
+        mapRef.current.flyTo({
+          zoom: 15.8,
+          pitch: 60,
+          duration: 850,
+          essential: true,
+        });
+      }
+      return next;
+    });
+  }, []);
+
+  const handleFirstPersonStep = useCallback((forward: number, strafe: number, turnDeg: number) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (turnDeg !== 0) {
+      map.easeTo({ bearing: map.getBearing() + turnDeg, duration: 180 });
+    }
+    if (forward !== 0 || strafe !== 0) {
+      const bRad = (map.getBearing() * Math.PI) / 180;
+      const dNorth = forward * Math.cos(bRad) - strafe * Math.sin(bRad);
+      const dEast = forward * Math.sin(bRad) + strafe * Math.cos(bRad);
+      const c = map.getCenter();
+      const cosLat = Math.cos((c.lat * Math.PI) / 180);
+      map.easeTo({
+        center: [c.lng + dEast / (111320 * cosLat), c.lat + dNorth / 111320],
+        duration: 180,
+      });
+    }
+  }, []);
+
   const currentTourLandmark = isTourActive
     ? ABAKAN_LANDMARKS.find((l) => l.id === TOUR_STOP_IDS[tourIndex % TOUR_STOP_IDS.length])
         ?.shortName ?? null
@@ -193,7 +235,7 @@ export const App: React.FC = () => {
 
   const buildingsLabel =
     threeBuildingsCount > 0
-      ? `3D-модели: ${threeBuildingsCount} домов и ТЦ`
+      ? `3D-модели: ${threeBuildingsCount} домов, ТЦ, отелей`
       : customOsmGeoJSON
         ? `OSM: ${customOsmGeoJSON.features.length} зданий`
         : 'Загрузка 3D-зданий...';
@@ -205,6 +247,13 @@ export const App: React.FC = () => {
         atmosphere={atmosphere}
         layerVisibility={layerVisibility}
         isOrbiting={isOrbiting}
+        firstPersonMode={firstPersonMode}
+        firstPersonFast={firstPersonFast}
+        holdWalkAction={holdWalkAction}
+        onExitFirstPerson={() => {
+          setFirstPersonMode(false);
+          mapRef.current?.flyTo({ zoom: 15.8, pitch: 60, duration: 850 });
+        }}
         customOsmGeoJSON={customOsmGeoJSON}
         onSelectFeature={(info) => {
           setIsTourActive(false);
@@ -223,13 +272,17 @@ export const App: React.FC = () => {
         isTourActive={isTourActive}
         onToggleTour={() => {
           setIsOrbiting(false);
+          setFirstPersonMode(false);
           setIsTourActive((v) => !v);
         }}
         isOrbiting={isOrbiting}
         onToggleOrbit={() => {
           setIsTourActive(false);
+          setFirstPersonMode(false);
           setIsOrbiting((v) => !v);
         }}
+        firstPersonMode={firstPersonMode}
+        onToggleFirstPerson={handleToggleFirstPerson}
         tourStepLabel={currentTourLandmark}
       />
 
@@ -237,8 +290,14 @@ export const App: React.FC = () => {
         isOpen={sidebarOpen}
         onToggleOpen={() => setSidebarOpen((v) => !v)}
         selectedLandmarkId={selectedInfo?.landmarkId}
-        onSelectLandmark={flyToLandmark}
-        onSelectDistrict={flyToDistrict}
+        onSelectLandmark={(lm) => {
+          setFirstPersonMode(false);
+          flyToLandmark(lm);
+        }}
+        onSelectDistrict={(d) => {
+          setFirstPersonMode(false);
+          flyToDistrict(d);
+        }}
         layerVisibility={layerVisibility}
         onToggleLayer={handleToggleLayer}
         onFetchLiveOsm={handleFetchLiveOsm}
@@ -253,6 +312,7 @@ export const App: React.FC = () => {
         onClose={() => setSelectedInfo(null)}
         onFlyCloser={(coords) => {
           setIsTourActive(false);
+          setFirstPersonMode(false);
           mapRef.current?.flyTo({
             center: coords,
             zoom: 16.6,
@@ -261,6 +321,50 @@ export const App: React.FC = () => {
           });
         }}
       />
+
+      {firstPersonMode && (
+        <FirstPersonHUD
+          bearing={cameraState.bearing}
+          isFast={firstPersonFast}
+          onToggleFast={() => setFirstPersonFast((v) => !v)}
+          onStep={handleFirstPersonStep}
+          onHoldAction={setHoldWalkAction}
+          onTeleport={(coords, bearing) => {
+            mapRef.current?.flyTo({
+              center: coords,
+              zoom: 19.1,
+              pitch: 82,
+              bearing,
+              duration: 1200,
+              essential: true,
+            });
+          }}
+          onExit={() => {
+            setFirstPersonMode(false);
+            mapRef.current?.flyTo({ zoom: 15.8, pitch: 60, duration: 850 });
+          }}
+        />
+      )}
+
+      {/* Color Legend (desktop bottom-right) */}
+      <div className="pointer-events-none fixed bottom-14 right-3 z-10 hidden md:flex items-center gap-2.5 rounded-xl border border-slate-700/50 bg-slate-950/80 px-3 py-1.5 text-[11px] text-slate-200 shadow-lg backdrop-blur-md">
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#fb923c]" />
+          Магазины
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#9333ea] ring-1 ring-amber-400" />
+          Гостиницы
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#f5e3c8]" />
+          Жилые дома
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#dc6246]" />
+          Частный сектор
+        </span>
+      </div>
 
       <BottomDock
         camera={cameraState}
@@ -271,6 +375,7 @@ export const App: React.FC = () => {
         onZoomOut={() => mapRef.current?.zoomOut({ duration: 300 })}
         onResetOverview={() => {
           setIsTourActive(false);
+          setFirstPersonMode(false);
           mapRef.current?.flyTo({
             center: ABAKAN_CENTER,
             zoom: 14.5,

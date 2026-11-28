@@ -9,6 +9,7 @@ import {
   applyLayerVisibility,
   buildBaseStyle,
   EMPTY_GEOJSON,
+  extractBuildingsFromMapSource,
   fetchThreeCityBuildings,
 } from '../map/abakanStyle';
 import type { OsmBuildingData } from '../map/threeCityBuilder';
@@ -25,6 +26,10 @@ interface AbakanMapProps {
   atmosphere: AtmosphereMode;
   layerVisibility: LayerVisibility;
   isOrbiting: boolean;
+  firstPersonMode: boolean;
+  firstPersonFast: boolean;
+  holdWalkAction: 'forward' | 'backward' | 'left' | 'right' | 'turnLeft' | 'turnRight' | null;
+  onExitFirstPerson: () => void;
   customOsmGeoJSON: GeoJSON.FeatureCollection | null;
   onSelectFeature: (info: SelectedFeatureInfo | null) => void;
   onCameraChange: (state: {
@@ -43,6 +48,10 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
   atmosphere,
   layerVisibility,
   isOrbiting,
+  firstPersonMode,
+  firstPersonFast,
+  holdWalkAction,
+  onExitFirstPerson,
   customOsmGeoJSON,
   onSelectFeature,
   onCameraChange,
@@ -59,6 +68,19 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
   const fetchedCentersRef = useRef<Array<[number, number]>>([]);
   const isFetchingRef = useRef(false);
   const terrainRebuiltRef = useRef(false);
+  const osmEnrichedRef = useRef(false);
+
+  const firstPersonRef = useRef(firstPersonMode);
+  firstPersonRef.current = firstPersonMode;
+
+  const firstPersonFastRef = useRef(firstPersonFast);
+  firstPersonFastRef.current = firstPersonFast;
+
+  const holdWalkRef = useRef(holdWalkAction);
+  holdWalkRef.current = holdWalkAction;
+
+  const onExitFPRef = useRef(onExitFirstPerson);
+  onExitFPRef.current = onExitFirstPerson;
 
   const onSelectRef = useRef(onSelectFeature);
   onSelectRef.current = onSelectFeature;
@@ -88,9 +110,9 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       zoom: 15.2,
       pitch: 60,
       bearing: -20,
-      maxPitch: 78,
+      maxPitch: 85,
       minZoom: 11.2,
-      maxZoom: 18.5,
+      maxZoom: 19.8,
       canvasContextAttributes: { antialias: true },
     });
 
@@ -123,9 +145,30 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       onThreeLoadedRef.current?.(list.length);
     };
 
+    const extractInstantVectorBuildings = () => {
+      if (!map.isStyleLoaded() || map.getZoom() < 13.5) return;
+      const res = extractBuildingsFromMapSource(map);
+      if (res.buildings.length === 0) return;
+      let changed = false;
+      for (const b of res.buildings) {
+        if (!buildingsCacheRef.current.has(b.id)) {
+          buildingsCacheRef.current.set(b.id, b);
+          changed = true;
+        }
+      }
+      for (const f of res.geojson.features) {
+        if (typeof f.id === 'number' && !geoFeaturesCacheRef.current.has(f.id)) {
+          geoFeaturesCacheRef.current.set(f.id, f);
+        }
+      }
+      if (changed) {
+        syncBuiltBuildings();
+      }
+    };
+
     const loadSectorBuildings = async (lng: number, lat: number) => {
+      extractInstantVectorBuildings();
       if (isFetchingRef.current) return;
-      // Check if we already fetched within ~550m
       const alreadyNear = fetchedCentersRef.current.some(
         ([fLng, fLat]) => Math.hypot(fLng - lng, fLat - lat) < 0.0065
       );
@@ -135,6 +178,12 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       try {
         const result = await fetchThreeCityBuildings(lng, lat, 0.011, 0.017);
         fetchedCentersRef.current.push([lng, lat]);
+        if (!osmEnrichedRef.current) {
+          // Clear quick vector placeholders on first successful full OSM load so tags/categories are exact
+          osmEnrichedRef.current = true;
+          buildingsCacheRef.current.clear();
+          geoFeaturesCacheRef.current.clear();
+        }
         for (const b of result.buildings) {
           buildingsCacheRef.current.set(b.id, b);
         }
@@ -145,7 +194,8 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
         }
         syncBuiltBuildings();
       } catch {
-        // Fallback osm-buildings-3d remains visible automatically
+        // Vector-tile Three.js buildings remain active seamlessly!
+        extractInstantVectorBuildings();
       } finally {
         isFetchingRef.current = false;
       }
@@ -175,7 +225,14 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
 
     map.on('load', () => {
       emitCamera();
+      extractInstantVectorBuildings();
       void loadSectorBuildings(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
+    });
+
+    map.on('idle', () => {
+      if (buildingsCacheRef.current.size < 40) {
+        extractInstantVectorBuildings();
+      }
     });
 
     map.on('moveend', () => {
@@ -189,6 +246,9 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     });
 
     map.on('sourcedata', (e) => {
+      if (e.sourceId === 'openfreemap' && e.isSourceLoaded && buildingsCacheRef.current.size < 40) {
+        extractInstantVectorBuildings();
+      }
       if (
         !terrainRebuiltRef.current &&
         e.sourceId === 'terrain-dem' &&
@@ -389,6 +449,135 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       }
     };
   }, [isOrbiting]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!firstPersonMode) {
+      map.dragPan.enable();
+      return;
+    }
+
+    // Enter street-level 1st-person view
+    map.dragPan.disable();
+    const curZoom = map.getZoom();
+    const curPitch = map.getPitch();
+    if (curPitch < 74 || curZoom < 18.2) {
+      map.flyTo({
+        zoom: Math.max(curZoom, 19.05),
+        pitch: 82,
+        duration: 950,
+        essential: true,
+      });
+    }
+
+    const keys = new Set<string>();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape') {
+        onExitFPRef.current();
+        return;
+      }
+      if (
+        ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(
+          e.code
+        )
+      ) {
+        keys.add(e.code);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.code);
+    };
+
+    // Left-drag mouse-look 360° in First-Person mode
+    const canvas = map.getCanvas();
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0) return;
+      dragging = true;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+    };
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!dragging) return;
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      map.setBearing(map.getBearing() - dx * 0.25);
+      map.setPitch(Math.max(45, Math.min(85, map.getPitch() - dy * 0.2)));
+    };
+    const onPointerUp = () => {
+      dragging = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    let rafId = 0;
+    let prev = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - prev) / 1000, 0.08);
+      prev = now;
+
+      const hold = holdWalkRef.current;
+      const isBoost =
+        firstPersonFastRef.current || keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const speedMeters = isBoost ? 55 : 22;
+
+      let fwd = 0;
+      let strafe = 0;
+      let turn = 0;
+
+      if (keys.has('KeyW') || keys.has('ArrowUp') || hold === 'forward') fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown') || hold === 'backward') fwd -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight') || hold === 'right') strafe += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft') || hold === 'left') strafe -= 1;
+      if (keys.has('KeyE') || hold === 'turnRight') turn += 1;
+      if (keys.has('KeyQ') || hold === 'turnLeft') turn -= 1;
+
+      if (turn !== 0) {
+        map.setBearing(map.getBearing() + turn * 72 * dt);
+      }
+
+      if (fwd !== 0 || strafe !== 0) {
+        const len = Math.hypot(fwd, strafe) || 1;
+        const nFwd = fwd / len;
+        const nStrafe = strafe / len;
+        const bearingRad = (map.getBearing() * Math.PI) / 180;
+        const dNorthMeters =
+          (nFwd * Math.cos(bearingRad) - nStrafe * Math.sin(bearingRad)) * speedMeters * dt;
+        const dEastMeters =
+          (nFwd * Math.sin(bearingRad) + nStrafe * Math.cos(bearingRad)) * speedMeters * dt;
+
+        const c = map.getCenter();
+        const cosLat = Math.cos((c.lat * Math.PI) / 180);
+        const newLat = c.lat + dNorthMeters / 111320;
+        const newLng = c.lng + dEastMeters / (111320 * cosLat);
+        map.setCenter([newLng, newLat]);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      map.dragPan.enable();
+    };
+  }, [firstPersonMode]);
 
   return (
     <div className="relative w-full h-full">

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Compass,
+  Footprints,
   Globe2,
   Layers,
   Moon,
@@ -22,6 +23,8 @@ interface TopBarProps {
   onToggleTour: () => void;
   isOrbiting: boolean;
   onToggleOrbit: () => void;
+  firstPersonMode: boolean;
+  onToggleFirstPerson: () => void;
   tourStepLabel: string | null;
 }
 
@@ -34,6 +37,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleTour,
   isOrbiting,
   onToggleOrbit,
+  firstPersonMode,
+  onToggleFirstPerson,
   tourStepLabel,
 }) => {
   return (
@@ -148,8 +153,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        {/* Tour & Orbit buttons */}
+        {/* First-person, Orbit & Tour buttons */}
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={onToggleFirstPerson}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl transition ${
+              firstPersonMode
+                ? 'border-emerald-400/70 bg-emerald-500 text-slate-950'
+                : 'border-emerald-500/40 bg-slate-950/85 text-emerald-300 hover:bg-emerald-500/20'
+            }`}
+            title="Прогулка по улицам Абакана от 1-го лица (WASD + обзор 360°)"
+          >
+            <Footprints className="h-3.5 w-3.5" />
+            <span>От 1-го лица</span>
+          </button>
+
           <button
             onClick={onToggleOrbit}
             className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl transition ${

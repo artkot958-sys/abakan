@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl';
 import { ABAKAN_CENTER } from '../data/abakanGeo';
 import type { AtmosphereMode } from '../types/abakan';
 
-export type BuildingCategory = 'shop' | 'apartment' | 'house' | 'civic' | 'industrial';
+export type BuildingCategory = 'shop' | 'hotel' | 'apartment' | 'house' | 'civic' | 'industrial';
 
 export interface OsmBuildingData {
   id: number;
@@ -104,7 +104,6 @@ function addBox(
   const z0 = cz - d / 2;
   const z1 = cz + d / 2;
 
-  // Front (+Z), Back (-Z), Right (+X), Left (-X), Top (+Y)
   pushQuad(buf, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, 0, 0, w / uvScale, h / uvScale);
   pushQuad(buf, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, 0, 0, w / uvScale, h / uvScale);
   pushQuad(buf, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, 0, 0, d / uvScale, h / uvScale);
@@ -112,7 +111,6 @@ function addBox(
   pushQuad(buf, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0, 0, 0, w / uvScale, d / uvScale);
 }
 
-// Procedural sharp metric architectural textures for Three.js meshes
 function makeFacadeTexture(
   wallHex: string,
   panelLineHex: string,
@@ -130,7 +128,6 @@ function makeFacadeTexture(
   ctx.fillStyle = wallHex;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Concrete / brick subtle seams
   ctx.strokeStyle = panelLineHex;
   ctx.lineWidth = 2;
   const cw = 256 / cols;
@@ -144,20 +141,18 @@ function makeFacadeTexture(
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const lit = ((r * 7 + c * 13 + seed) % 5) === 0;
+      const lit = (r * 7 + c * 13 + seed) % 5 === 0;
       const wx = c * cw + cw * 0.22;
       const wy = r * rh + rh * 0.22;
       const ww = cw * 0.56;
       const wh = rh * 0.58;
 
-      // Window recess frame
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
       ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
 
       ctx.fillStyle = lit ? litHex : windowHex;
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Mullion + glass highlight
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.fillRect(wx, wy, ww * 0.28, wh);
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
@@ -173,40 +168,31 @@ function makeFacadeTexture(
   return tex;
 }
 
-function makeShopfrontTexture(isNight: boolean): THREE.CanvasTexture {
+function makeShopfrontTexture(isNight: boolean, accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  // Base masonry pillars
-  ctx.fillStyle = isNight ? '#1e293b' : '#cbd5e1';
+  ctx.fillStyle = isNight ? '#1e293b' : '#f1f5f9';
   ctx.fillRect(0, 0, 256, 128);
 
-  // Colored fascia / shop signage header
-  ctx.fillStyle = isNight ? '#0284c7' : '#1e3a5f';
-  ctx.fillRect(0, 0, 256, 26);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 256, 28);
 
-  // Bright signage accent strip
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(0, 24, 256, 5);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(0, 26, 256, 4);
 
-  // Large glass shop windows
   for (let i = 0; i < 4; i++) {
     const x = i * 64 + 6;
-    ctx.fillStyle = isNight ? '#fde68a' : '#38bdf8';
-    ctx.fillRect(x, 36, 52, 82);
-
-    // Interior warm showcase glow
     const grad = ctx.createLinearGradient(x, 36, x, 118);
-    grad.addColorStop(0, isNight ? 'rgba(251,191,36,0.9)' : 'rgba(186,230,253,0.95)');
-    grad.addColorStop(1, isNight ? 'rgba(217,119,6,0.65)' : 'rgba(14,165,233,0.7)');
+    grad.addColorStop(0, isNight ? '#fef08a' : '#7dd3fc');
+    grad.addColorStop(1, isNight ? '#d97706' : '#0284c7');
     ctx.fillStyle = grad;
-    ctx.fillRect(x + 2, 38, 48, 78);
+    ctx.fillRect(x, 36, 52, 84);
 
-    // Glass reflection diagonal
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(x + 6, 38, 8, 78);
+    ctx.fillStyle = 'rgba(255,255,255,0.32)';
+    ctx.fillRect(x + 6, 36, 8, 84);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -225,7 +211,6 @@ function makeRoofTexture(baseHex: string, lineHex: string): THREE.CanvasTexture 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 128, 128);
 
-  // Corrugated seams / gravel speckles
   ctx.strokeStyle = lineHex;
   ctx.lineWidth = 2;
   for (let x = 0; x < 128; x += 16) {
@@ -253,18 +238,32 @@ export class ThreeCityBuilder {
   private originMerc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
   private scale = this.originMerc.meterInMercatorCoordinateUnits();
 
-  // Shared materials
-  private matApartmentWall!: THREE.MeshStandardMaterial;
+  // Colorful residential palettes
+  private matAptCream!: THREE.MeshStandardMaterial;
+  private matAptCoral!: THREE.MeshStandardMaterial;
+  private matAptSky!: THREE.MeshStandardMaterial;
+  private matAptMint!: THREE.MeshStandardMaterial;
+
   private matTowerWall!: THREE.MeshStandardMaterial;
   private matHouseWall!: THREE.MeshStandardMaterial;
   private matCivicWall!: THREE.MeshStandardMaterial;
   private matIndustrialWall!: THREE.MeshStandardMaterial;
+
+  // Distinct Shop & Hotel materials
+  private matShopWall!: THREE.MeshStandardMaterial;
   private matShopfront!: THREE.MeshStandardMaterial;
+  private matAwningCoral!: THREE.MeshStandardMaterial;
   private matAwningAmber!: THREE.MeshStandardMaterial;
-  private matAwningBlue!: THREE.MeshStandardMaterial;
+
+  private matHotelWall!: THREE.MeshStandardMaterial;
+  private matHotelLobby!: THREE.MeshStandardMaterial;
+  private matHotelCrownGold!: THREE.MeshStandardMaterial;
+
+  // Roofs & details
   private matFlatRoof!: THREE.MeshStandardMaterial;
-  private matPitchedRoofTerra!: THREE.MeshStandardMaterial;
-  private matPitchedRoofSlate!: THREE.MeshStandardMaterial;
+  private matRoofTerra!: THREE.MeshStandardMaterial;
+  private matRoofEmerald!: THREE.MeshStandardMaterial;
+  private matRoofBlue!: THREE.MeshStandardMaterial;
   private matHvac!: THREE.MeshStandardMaterial;
 
   constructor(atmosphere: AtmosphereMode) {
@@ -274,116 +273,138 @@ export class ThreeCityBuilder {
   initMaterials(atmosphere: AtmosphereMode): void {
     const isNight = atmosphere === 'night';
     const isSunset = atmosphere === 'sunset';
-    const litColor = isNight ? '#fbbf24' : isSunset ? '#fdba74' : '#bae6fd';
+    const litColor = isNight ? '#fbbf24' : isSunset ? '#fdba74' : '#fef08a';
     const winColor = isNight ? '#0f172a' : isSunset ? '#1e293b' : '#334155';
 
-    this.matApartmentWall = new THREE.MeshStandardMaterial({
-      map: makeFacadeTexture(
-        isNight ? '#334155' : '#dde3ec',
-        'rgba(100,116,139,0.25)',
-        winColor,
-        litColor,
-        4,
-        4,
-        1
-      ),
-      roughness: 0.72,
-      metalness: 0.08,
-    });
+    const makeMat = (tex: THREE.CanvasTexture, rough = 0.72, metal = 0.08) =>
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: rough,
+        metalness: metal,
+        side: THREE.DoubleSide,
+      });
 
-    this.matTowerWall = new THREE.MeshStandardMaterial({
-      map: makeFacadeTexture(
-        isNight ? '#1e3a5f' : '#94a3b8',
+    // 4 Colorful residential apartment styles
+    this.matAptCream = makeMat(
+      makeFacadeTexture(isNight ? '#423b31' : '#f3e5cf', 'rgba(120,90,60,0.22)', winColor, litColor, 4, 4, 1)
+    );
+    this.matAptCoral = makeMat(
+      makeFacadeTexture(isNight ? '#4b2d2c' : '#e89983', 'rgba(120,50,40,0.22)', winColor, litColor, 4, 4, 2)
+    );
+    this.matAptSky = makeMat(
+      makeFacadeTexture(isNight ? '#243b55' : '#93c5fd', 'rgba(30,64,115,0.22)', winColor, litColor, 4, 4, 5)
+    );
+    this.matAptMint = makeMat(
+      makeFacadeTexture(isNight ? '#213e3b' : '#a7d7c5', 'rgba(20,80,70,0.2)', winColor, litColor, 4, 4, 9)
+    );
+
+    this.matTowerWall = makeMat(
+      makeFacadeTexture(
+        isNight ? '#1e3a5f' : '#60a5fa',
         'rgba(30,41,59,0.35)',
-        isNight ? '#0c192c' : '#0284c7',
+        isNight ? '#0c192c' : '#1e3a8a',
         isNight ? '#7dd3fc' : '#e0f2fe',
         5,
         5,
         3
       ),
-      roughness: 0.35,
-      metalness: 0.45,
-    });
+      0.35,
+      0.4
+    );
 
-    this.matHouseWall = new THREE.MeshStandardMaterial({
-      map: makeFacadeTexture(
-        isNight ? '#3f3432' : '#ebd8c3',
-        'rgba(120,85,60,0.2)',
-        winColor,
-        litColor,
-        3,
-        3,
-        7
-      ),
-      roughness: 0.8,
-      metalness: 0.04,
-    });
+    this.matHouseWall = makeMat(
+      makeFacadeTexture(isNight ? '#463730' : '#f7e1c6', 'rgba(120,85,60,0.22)', winColor, litColor, 3, 3, 7),
+      0.8,
+      0.04
+    );
 
-    this.matCivicWall = new THREE.MeshStandardMaterial({
-      map: makeFacadeTexture(
-        isNight ? '#334155' : '#f1f5f9',
-        'rgba(100,116,139,0.2)',
-        winColor,
-        litColor,
-        4,
-        4,
-        11
-      ),
-      roughness: 0.55,
-      metalness: 0.15,
-    });
+    this.matCivicWall = makeMat(
+      makeFacadeTexture(isNight ? '#2e3c52' : '#e2e8f0', 'rgba(71,85,105,0.25)', winColor, litColor, 4, 4, 11),
+      0.55,
+      0.15
+    );
 
-    this.matIndustrialWall = new THREE.MeshStandardMaterial({
-      map: makeRoofTexture(isNight ? '#283244' : '#94a3b8', 'rgba(30,41,59,0.25)'),
-      roughness: 0.65,
-      metalness: 0.3,
-    });
+    this.matIndustrialWall = makeMat(
+      makeRoofTexture(isNight ? '#28354a' : '#7890a8', 'rgba(30,41,59,0.28)'),
+      0.65,
+      0.3
+    );
 
+    // Shops & Malls (warm orange-coral & bright glass storefronts)
+    this.matShopWall = makeMat(
+      makeFacadeTexture(isNight ? '#4a2c20' : '#fdba74', 'rgba(154,52,18,0.25)', winColor, '#fef08a', 4, 3, 13),
+      0.55,
+      0.15
+    );
     this.matShopfront = new THREE.MeshStandardMaterial({
-      map: makeShopfrontTexture(isNight),
-      emissive: isNight ? new THREE.Color(0xb45309) : new THREE.Color(0x0284c7),
-      emissiveIntensity: isNight ? 0.55 : 0.15,
+      map: makeShopfrontTexture(isNight, '#ea580c'),
+      emissive: new THREE.Color(isNight ? 0xf59e0b : 0x0284c7),
+      emissiveIntensity: isNight ? 0.65 : 0.18,
       roughness: 0.25,
       metalness: 0.35,
+      side: THREE.DoubleSide,
     });
-
+    this.matAwningCoral = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      roughness: 0.45,
+      side: THREE.DoubleSide,
+    });
     this.matAwningAmber = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       roughness: 0.45,
-      metalness: 0.15,
-    });
-
-    this.matAwningBlue = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      roughness: 0.45,
-      metalness: 0.15,
-    });
-
-    this.matFlatRoof = new THREE.MeshStandardMaterial({
-      map: makeRoofTexture(isNight ? '#1e293b' : '#64748b', 'rgba(15,23,42,0.18)'),
-      roughness: 0.88,
-      metalness: 0.06,
       side: THREE.DoubleSide,
     });
 
-    this.matPitchedRoofTerra = new THREE.MeshStandardMaterial({
-      map: makeRoofTexture(isNight ? '#5c2b24' : '#b4533c', 'rgba(40,15,10,0.25)'),
-      roughness: 0.72,
-      metalness: 0.15,
+    // Hotels (prestigious royal violet & gold crown!)
+    this.matHotelWall = makeMat(
+      makeFacadeTexture(isNight ? '#312054' : '#8b5cf6', 'rgba(76,29,149,0.3)', '#1e1b4b', '#fde047', 4, 4, 17),
+      0.42,
+      0.28
+    );
+    this.matHotelLobby = new THREE.MeshStandardMaterial({
+      map: makeShopfrontTexture(isNight, '#6d28d9'),
+      emissive: new THREE.Color(0xfbbf24),
+      emissiveIntensity: isNight ? 0.7 : 0.22,
+      roughness: 0.22,
+      metalness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    this.matHotelCrownGold = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: isNight ? 0.75 : 0.25,
+      roughness: 0.25,
+      metalness: 0.8,
       side: THREE.DoubleSide,
     });
 
-    this.matPitchedRoofSlate = new THREE.MeshStandardMaterial({
-      map: makeRoofTexture(isNight ? '#1e3a3a' : '#2f5d50', 'rgba(10,25,20,0.25)'),
-      roughness: 0.72,
-      metalness: 0.18,
-      side: THREE.DoubleSide,
-    });
+    // Roofs
+    this.matFlatRoof = makeMat(
+      makeRoofTexture(isNight ? '#1e293b' : '#64748b', 'rgba(15,23,42,0.18)'),
+      0.88,
+      0.06
+    );
+    this.matRoofTerra = makeMat(
+      makeRoofTexture(isNight ? '#6e2c22' : '#c2412d', 'rgba(40,15,10,0.25)'),
+      0.7,
+      0.15
+    );
+    this.matRoofEmerald = makeMat(
+      makeRoofTexture(isNight ? '#174237' : '#15803d', 'rgba(10,30,20,0.25)'),
+      0.7,
+      0.15
+    );
+    this.matRoofBlue = makeMat(
+      makeRoofTexture(isNight ? '#1e3a5f' : '#2563eb', 'rgba(10,25,60,0.25)'),
+      0.7,
+      0.18
+    );
 
     this.matHvac = new THREE.MeshStandardMaterial({
       color: isNight ? 0x475569 : 0xcbd5e1,
       roughness: 0.5,
       metalness: 0.4,
+      side: THREE.DoubleSide,
     });
   }
 
@@ -400,27 +421,36 @@ export class ThreeCityBuilder {
   ): THREE.Group {
     const group = new THREE.Group();
 
-    const bufApt = createEmptyBuffers();
+    const bufAptCream = createEmptyBuffers();
+    const bufAptCoral = createEmptyBuffers();
+    const bufAptSky = createEmptyBuffers();
+    const bufAptMint = createEmptyBuffers();
     const bufTower = createEmptyBuffers();
     const bufHouse = createEmptyBuffers();
     const bufCivic = createEmptyBuffers();
     const bufInd = createEmptyBuffers();
+    const bufShopWall = createEmptyBuffers();
     const bufShopfront = createEmptyBuffers();
+    const bufAwningCoral = createEmptyBuffers();
     const bufAwningAmber = createEmptyBuffers();
-    const bufAwningBlue = createEmptyBuffers();
+    const bufHotelWall = createEmptyBuffers();
+    const bufHotelLobby = createEmptyBuffers();
+    const bufHotelGold = createEmptyBuffers();
     const bufFlatRoof = createEmptyBuffers();
     const bufRoofTerra = createEmptyBuffers();
-    const bufRoofSlate = createEmptyBuffers();
+    const bufRoofEmerald = createEmptyBuffers();
+    const bufRoofBlue = createEmptyBuffers();
     const bufHvac = createEmptyBuffers();
+
+    const aptBuffers = [bufAptCream, bufAptCoral, bufAptSky, bufAptMint];
+    const houseRoofBuffers = [bufRoofTerra, bufRoofEmerald, bufRoofBlue];
 
     for (const b of buildings) {
       if (b.coords.length < 4) continue;
 
-      // Convert ring to local meters (excluding closing point)
       const rawPts = b.coords.slice(0, -1).map(([lng, lat]) => this.toLocalMeters(lng, lat));
       if (rawPts.length < 3) continue;
 
-      // Signed area in (x, z)
       let area2 = 0;
       for (let i = 0; i < rawPts.length; i++) {
         const [x1, z1] = rawPts[i];
@@ -429,10 +459,8 @@ export class ThreeCityBuilder {
       }
       if (Math.abs(area2) < 6) continue;
 
-      // Ensure consistent winding (CCW in (x, z) -> area2 > 0)
       const pts = area2 < 0 ? [...rawPts].reverse() : rawPts;
 
-      // Centroid & bounding box
       let cx = 0;
       let cz = 0;
       let avgLng = 0;
@@ -462,11 +490,11 @@ export class ThreeCityBuilder {
       const h = b.height;
       const yBase = getAltitude(avgLng, avgLat);
 
-      // Select wall & roof strategy by category
-      if (b.category === 'house' && h <= 10.5 && pts.length <= 10) {
-        // Private house / cottage with 3D pitched hipped roof!
+      // Private house with colorful 3D pitched roof
+      if (b.category === 'house' && h <= 10.5 && pts.length <= 12) {
         const wallH = Math.max(3.2, h * 0.72);
         const ridgeH = wallH + 2.4;
+        const roofBuf = houseRoofBuffers[Math.abs(b.id) % 3];
 
         for (let i = 0; i < pts.length; i++) {
           const [ax, az] = pts[i];
@@ -501,13 +529,6 @@ export class ThreeCityBuilder {
             wallH / 9
           );
 
-          // Pitched roof slope triangle from wall top to apex
-          const roofBuf = b.id % 3 === 0 ? bufRoofSlate : bufRoofTerra;
-          const vx1 = ax - cx;
-          const vz1 = az - cz;
-          const vx2 = bx - cx;
-          const vz2 = bz - cz;
-          // Cross product for roof slope normal
           const rnx = (wallH - ridgeH) * (bz - az);
           const rny = len * 2.4;
           const rnz = -(wallH - ridgeH) * (bx - ax);
@@ -531,26 +552,32 @@ export class ThreeCityBuilder {
             len / 6,
             0,
             len / 12,
-            Math.hypot(vx1 + vx2, vz1 + vz2) / 12
+            0.8
           );
         }
         continue;
       }
 
-      // Multi-story buildings, shops, malls, civic & industrial
-      const hasShopfront = b.category === 'shop' || (b.category === 'apartment' && h >= 14 && b.id % 3 === 0);
-      const shopH = hasShopfront ? Math.min(4.2, h * 0.65) : 0;
+      const isHotel = b.category === 'hotel';
+      const isShop = b.category === 'shop';
+      const hasGroundRetail =
+        isShop || isHotel || (b.category === 'apartment' && h >= 14 && b.id % 4 === 0);
+      const shopH = hasGroundRetail ? Math.min(4.4, h * 0.65) : 0;
 
-      const upperWallBuf =
-        b.category === 'industrial'
-          ? bufInd
-          : b.category === 'civic'
-            ? bufCivic
-            : h >= 26
-              ? bufTower
-              : bufApt;
+      const upperWallBuf = isHotel
+        ? bufHotelWall
+        : isShop
+          ? bufShopWall
+          : b.category === 'industrial'
+            ? bufInd
+            : b.category === 'civic'
+              ? bufCivic
+              : h >= 26
+                ? bufTower
+                : aptBuffers[Math.abs(b.id) % aptBuffers.length];
 
-      const awningBuf = b.id % 2 === 0 ? bufAwningAmber : bufAwningBlue;
+      const groundBuf = isHotel ? bufHotelLobby : bufShopfront;
+      const awningBuf = b.id % 2 === 0 ? bufAwningCoral : bufAwningAmber;
 
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i];
@@ -562,10 +589,9 @@ export class ThreeCityBuilder {
         const nx = -dz / len;
         const nz = dx / len;
 
-        if (hasShopfront) {
-          // Ground-floor illuminated shopfront vitrine
+        if (hasGroundRetail) {
           pushQuad(
-            bufShopfront,
+            groundBuf,
             ax,
             yBase,
             az,
@@ -587,12 +613,11 @@ export class ThreeCityBuilder {
             1
           );
 
-          // Protruding colored shop awning / fascia band above shopfront
-          if (b.category === 'shop') {
-            const ox = nx * 0.45;
-            const oz = nz * 0.45;
+          if (isShop || isHotel) {
+            const ox = nx * 0.5;
+            const oz = nz * 0.5;
             pushQuad(
-              awningBuf,
+              isHotel ? bufHotelGold : awningBuf,
               ax + ox,
               yBase + shopH - 0.5,
               az + oz,
@@ -600,10 +625,10 @@ export class ThreeCityBuilder {
               yBase + shopH - 0.5,
               bz + oz,
               bx + ox,
-              yBase + shopH + 0.35,
+              yBase + shopH + 0.4,
               bz + oz,
               ax + ox,
-              yBase + shopH + 0.35,
+              yBase + shopH + 0.4,
               az + oz,
               nx,
               0,
@@ -616,7 +641,6 @@ export class ThreeCityBuilder {
           }
         }
 
-        // Upper facade walls with exact metric UVs (12m x 12m per tile)
         if (h > shopH + 0.3) {
           const wallLow = yBase + shopH;
           const wallTop = yBase + h;
@@ -645,10 +669,9 @@ export class ThreeCityBuilder {
           );
         }
 
-        // Parapet rim around flat roof
-        if (h >= 7) {
+        if (h >= 6) {
           pushQuad(
-            bufFlatRoof,
+            isHotel ? bufHotelGold : bufFlatRoof,
             ax,
             yBase + h,
             az,
@@ -656,10 +679,10 @@ export class ThreeCityBuilder {
             yBase + h,
             bz,
             bx,
-            yBase + h + 0.65,
+            yBase + h + (isHotel ? 1.1 : 0.65),
             bz,
             ax,
-            yBase + h + 0.65,
+            yBase + h + (isHotel ? 1.1 : 0.65),
             az,
             nx,
             0,
@@ -667,12 +690,12 @@ export class ThreeCityBuilder {
             0,
             0,
             len / 8,
-            0.2
+            0.25
           );
         }
       }
 
-      // Flat roof cap using THREE.ShapeUtils.triangulateShape
+      // Flat Roof cap
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const tris = THREE.ShapeUtils.triangulateShape(contour, []);
       for (const [i0, i1, i2] of tris) {
@@ -702,12 +725,13 @@ export class ThreeCityBuilder {
         );
       }
 
-      // Rooftop details: elevator penthouse or HVAC units on roofs
       const spanX = maxX - minX;
       const spanZ = maxZ - minZ;
-      if (h >= 12 && spanX > 8 && spanZ > 8) {
+      if (isHotel && spanX > 7 && spanZ > 7) {
+        addBox(bufHotelGold, cx, yBase + h, cz, Math.min(6, spanX * 0.3), 2.5, Math.min(5, spanZ * 0.3));
+      } else if (h >= 12 && spanX > 8 && spanZ > 8) {
         addBox(bufHvac, cx, yBase + h, cz, Math.min(5, spanX * 0.25), 2.1, Math.min(4, spanZ * 0.25));
-      } else if (b.category === 'shop' && spanX > 10 && spanZ > 10) {
+      } else if (isShop && spanX > 10 && spanZ > 10) {
         addBox(bufHvac, cx - 2.5, yBase + h, cz, 2.2, 1.3, 2.2);
         addBox(bufHvac, cx + 2.5, yBase + h, cz, 2.2, 1.3, 2.2);
       }
@@ -720,20 +744,27 @@ export class ThreeCityBuilder {
       group.add(mesh);
     };
 
-    addMesh(bufApt, this.matApartmentWall);
+    addMesh(bufAptCream, this.matAptCream);
+    addMesh(bufAptCoral, this.matAptCoral);
+    addMesh(bufAptSky, this.matAptSky);
+    addMesh(bufAptMint, this.matAptMint);
     addMesh(bufTower, this.matTowerWall);
     addMesh(bufHouse, this.matHouseWall);
     addMesh(bufCivic, this.matCivicWall);
     addMesh(bufInd, this.matIndustrialWall);
+    addMesh(bufShopWall, this.matShopWall);
     addMesh(bufShopfront, this.matShopfront);
+    addMesh(bufAwningCoral, this.matAwningCoral);
     addMesh(bufAwningAmber, this.matAwningAmber);
-    addMesh(bufAwningBlue, this.matAwningBlue);
+    addMesh(bufHotelWall, this.matHotelWall);
+    addMesh(bufHotelLobby, this.matHotelLobby);
+    addMesh(bufHotelGold, this.matHotelCrownGold);
     addMesh(bufFlatRoof, this.matFlatRoof);
-    addMesh(bufRoofTerra, this.matPitchedRoofTerra);
-    addMesh(bufRoofSlate, this.matPitchedRoofSlate);
+    addMesh(bufRoofTerra, this.matRoofTerra);
+    addMesh(bufRoofEmerald, this.matRoofEmerald);
+    addMesh(bufRoofBlue, this.matRoofBlue);
     addMesh(bufHvac, this.matHvac);
 
-    // Position the entire city batch at ABAKAN_CENTER (0 altitude; individual vertices carry yBase)
     const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
     group.position.set(mc.x, mc.y, mc.z ?? 0);
     group.scale.set(this.scale, -this.scale, this.scale);
@@ -748,14 +779,10 @@ export class ThreeCityBuilder {
     const bufPines = createEmptyBuffers();
     const bufBirches = createEmptyBuffers();
 
-    const treeZones: Array<{ lngMin: number; lngMax: number; latMin: number; latMax: number; step: number }> = [
-      // Преображенский парк и Сады Мечты
+    const treeZones = [
       { lngMin: 91.425, lngMax: 91.436, latMin: 53.7395, latMax: 53.7438, step: 0.00075 },
-      // Парк Победы и Черногорский парк
-      { lngMin: 91.425, lngMax: 91.440, latMin: 53.7232, latMax: 53.7265, step: 0.00075 },
-      // Сквер Первомайской площади и Орлёнок
+      { lngMin: 91.425, lngMax: 91.44, latMin: 53.7232, latMax: 53.7265, step: 0.00075 },
       { lngMin: 91.441, lngMax: 91.448, latMin: 53.7202, latMax: 53.7248, step: 0.00085 },
-      // Парк культуры и отдыха (Зона отдыха)
       { lngMin: 91.474, lngMax: 91.492, latMin: 53.711, latMax: 53.724, step: 0.0012 },
     ];
 
@@ -770,24 +797,32 @@ export class ThreeCityBuilder {
           const [px, pz] = this.toLocalMeters(jLng, jLat);
           const py = getAltitude(jLng, jLat);
 
-          // Trunk
           addBox(bufTrunks, px, py, pz, 0.55, 3.2, 0.55, 2);
-
           if (idx % 2 === 0) {
-            // Layered Siberian pine canopy
             addBox(bufPines, px, py + 2.8, pz, 3.4, 3.2, 3.4, 4);
             addBox(bufPines, px, py + 5.6, pz, 2.2, 2.8, 2.2, 4);
           } else {
-            // Birch / broadleaf rounded canopy
             addBox(bufBirches, px, py + 3.0, pz, 3.6, 3.6, 3.6, 4);
           }
         }
       }
     }
 
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 });
-    const birchMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: 0x5c4033,
+      roughness: 0.9,
+      side: THREE.DoubleSide,
+    });
+    const pineMat = new THREE.MeshStandardMaterial({
+      color: 0x166534,
+      roughness: 0.85,
+      side: THREE.DoubleSide,
+    });
+    const birchMat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      roughness: 0.85,
+      side: THREE.DoubleSide,
+    });
 
     if (bufTrunks.positions.length > 0) {
       const m = new THREE.Mesh(buffersToGeometry(bufTrunks), trunkMat);
