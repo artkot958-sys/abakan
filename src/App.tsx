@@ -31,8 +31,8 @@ const TOUR_STOP_IDS = [
 export const App: React.FC = () => {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
-  // Default to photorealistic Satellite + real 3D OSM buildings + Daytime sky & lighting
-  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('satellite');
+  // Default to crafted architectural 3D vector map + real OSM buildings + custom roads
+  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('osm3d');
   const [atmosphere, setAtmosphere] = useState<AtmosphereMode>('day');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true

@@ -2,7 +2,6 @@ import type maplibregl from 'maplibre-gl';
 import {
   ABAKAN_DISTRICTS,
   ABAKAN_LANDMARKS,
-  ABAKAN_STREETS_GEOJSON,
 } from '../data/abakanGeo';
 import type { AtmosphereMode, LayerVisibility, MapStyleMode } from '../types/abakan';
 
@@ -70,12 +69,12 @@ export function getDistrictCentersGeoJSON(): GeoJSON.FeatureCollection {
 export function getSkySpec(atmosphere: AtmosphereMode): maplibregl.SkySpecification {
   if (atmosphere === 'day') {
     return {
-      'sky-color': '#60a5fa',
-      'sky-horizon-blend': 0.55,
-      'horizon-color': '#dbeafe',
+      'sky-color': '#7dd3fc',
+      'sky-horizon-blend': 0.5,
+      'horizon-color': '#e0f2fe',
       'horizon-fog-blend': 0.65,
-      'fog-color': '#cbd5e1',
-      'fog-ground-blend': 0.35,
+      'fog-color': '#dbe4ee',
+      'fog-ground-blend': 0.3,
       'atmosphere-blend': 0.75,
     };
   }
@@ -126,65 +125,171 @@ export function getLightSpec(atmosphere: AtmosphereMode): maplibregl.LightSpecif
   };
 }
 
-export function getThemePalette(atmosphere: AtmosphereMode, mode: MapStyleMode) {
+interface ThemePalette {
+  bg: string;
+  residentialLand: string;
+  industrialLand: string;
+  park: string;
+  parkOutline: string;
+  water: string;
+  waterOutline: string;
+  roadCasing: string;
+  roadMinor: string;
+  roadSecondary: string;
+  roadPrimary: string;
+  roadCenterline: string;
+  pathColor: string;
+  railBed: string;
+  railDash: string;
+  bridgeCasing: string;
+  runway: string;
+  buildingLow: string;
+  buildingMid: string;
+  buildingHigh: string;
+  textColor: string;
+  textHalo: string;
+  roadLabelColor: string;
+}
+
+export function getThemePalette(atmosphere: AtmosphereMode, mode: MapStyleMode): ThemePalette {
+  if (mode === 'digital') {
+    return {
+      bg: '#060c18',
+      residentialLand: '#0b1324',
+      industrialLand: '#0e172a',
+      park: '#092221',
+      parkOutline: '#10b981',
+      water: '#082647',
+      waterOutline: '#0ea5e9',
+      roadCasing: '#020617',
+      roadMinor: '#15253f',
+      roadSecondary: '#1e3a5f',
+      roadPrimary: '#0369a1',
+      roadCenterline: '#38bdf8',
+      pathColor: '#1e293b',
+      railBed: '#1f172a',
+      railDash: '#f43f5e',
+      bridgeCasing: '#38bdf8',
+      runway: '#1e293b',
+      buildingLow: '#17253b',
+      buildingMid: '#1d4ed8',
+      buildingHigh: '#38bdf8',
+      textColor: '#e0f2fe',
+      textHalo: '#020617',
+      roadLabelColor: '#7dd3fc',
+    };
+  }
+
   if (mode === 'satellite') {
     return {
       bg: '#101820',
+      residentialLand: 'transparent',
+      industrialLand: 'transparent',
+      park: 'rgba(16,185,129,0.12)',
+      parkOutline: '#10b981',
+      water: 'rgba(14,165,233,0.2)',
+      waterOutline: '#38bdf8',
+      roadCasing: '#0f172a',
+      roadMinor: '#334155',
+      roadSecondary: '#475569',
+      roadPrimary: '#64748b',
+      roadCenterline: '#fbbf24',
+      pathColor: '#94a3b8',
+      railBed: '#1e293b',
+      railDash: '#f43f5e',
+      bridgeCasing: '#e2e8f0',
+      runway: '#1e293b',
       buildingLow: atmosphere === 'night' ? '#334155' : '#e2e8f0',
       buildingMid: atmosphere === 'night' ? '#475569' : '#cbd5e1',
       buildingHigh: atmosphere === 'night' ? '#38bdf8' : '#93c5fd',
-      streetPrimary: '#fbbf24',
-      streetSecondary: '#94a3b8',
       textColor: '#ffffff',
       textHalo: '#0f172a',
+      roadLabelColor: '#f8fafc',
     };
   }
-  if (mode === 'digital') {
-    return {
-      bg: '#070d18',
-      buildingLow: '#1e293b',
-      buildingMid: '#1d4ed8',
-      buildingHigh: '#38bdf8',
-      streetPrimary: '#38bdf8',
-      streetSecondary: '#1e3a5f',
-      textColor: '#e0f2fe',
-      textHalo: '#020617',
-    };
-  }
-  // osm3d
+
+  // Crafted Architectural Map 3D (osm3d)
   if (atmosphere === 'day') {
     return {
-      bg: '#e2e8f0',
-      buildingLow: '#e2e8f0',
+      bg: '#e5e9ef',
+      residentialLand: '#dce2ea',
+      industrialLand: '#d1d9e4',
+      park: '#c6e5cf',
+      parkOutline: '#86c99b',
+      water: '#7dc4f8',
+      waterOutline: '#3b9be3',
+      roadCasing: '#b4c0cf',
+      roadMinor: '#ffffff',
+      roadSecondary: '#f8fafc',
+      roadPrimary: '#334155',
+      roadCenterline: '#fbbf24',
+      pathColor: '#cbd5e1',
+      railBed: '#64748b',
+      railDash: '#f8fafc',
+      bridgeCasing: '#475569',
+      runway: '#334155',
+      buildingLow: '#f1f5f9',
       buildingMid: '#cbd5e1',
       buildingHigh: '#60a5fa',
-      streetPrimary: '#f59e0b',
-      streetSecondary: '#94a3b8',
       textColor: '#0f172a',
       textHalo: '#ffffff',
+      roadLabelColor: '#1e293b',
     };
   }
+
   if (atmosphere === 'sunset') {
     return {
-      bg: '#1e1b2e',
+      bg: '#1c1f2e',
+      residentialLand: '#222638',
+      industrialLand: '#272b3f',
+      park: '#1b3532',
+      parkOutline: '#2dd4bf',
+      water: '#1a365d',
+      waterOutline: '#38bdf8',
+      roadCasing: '#0f172a',
+      roadMinor: '#334155',
+      roadSecondary: '#475569',
+      roadPrimary: '#3b4259',
+      roadCenterline: '#fb923c',
+      pathColor: '#475569',
+      railBed: '#1e293b',
+      railDash: '#fda4af',
+      bridgeCasing: '#f97316',
+      runway: '#1e293b',
       buildingLow: '#475569',
       buildingMid: '#64748b',
       buildingHigh: '#f97316',
-      streetPrimary: '#fb923c',
-      streetSecondary: '#6366f1',
       textColor: '#fef3c7',
       textHalo: '#0f172a',
+      roadLabelColor: '#fed7aa',
     };
   }
+
+  // Night architectural
   return {
-    bg: '#090f1d',
+    bg: '#0b111e',
+    residentialLand: '#111829',
+    industrialLand: '#141d30',
+    park: '#0e2824',
+    parkOutline: '#10b981',
+    water: '#09223f',
+    waterOutline: '#0ea5e9',
+    roadCasing: '#020617',
+    roadMinor: '#1e293b',
+    roadSecondary: '#293548',
+    roadPrimary: '#334155',
+    roadCenterline: '#38bdf8',
+    pathColor: '#1e293b',
+    railBed: '#0f172a',
+    railDash: '#f43f5e',
+    bridgeCasing: '#38bdf8',
+    runway: '#1e293b',
     buildingLow: '#1e293b',
     buildingMid: '#334155',
     buildingHigh: '#38bdf8',
-    streetPrimary: '#38bdf8',
-    streetSecondary: '#334155',
     textColor: '#f1f5f9',
     textHalo: '#020617',
+    roadLabelColor: '#bae6fd',
   };
 }
 
@@ -193,11 +298,6 @@ export function buildBaseStyle(
   atmosphere: AtmosphereMode
 ): maplibregl.StyleSpecification {
   const p = getThemePalette(atmosphere, mode);
-
-  const cartoTileUrl =
-    mode === 'digital' || atmosphere === 'night'
-      ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
-      : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
 
   const sources: Record<string, maplibregl.SourceSpecification> = {
     'terrain-dem': {
@@ -212,26 +312,22 @@ export function buildBaseStyle(
       type: 'vector',
       url: 'https://tiles.openfreemap.org/planet',
     },
-    'esri-satellite': {
+    'abakan-districts': { type: 'geojson', data: getDistrictsGeoJSON() },
+    'abakan-district-centers': { type: 'geojson', data: getDistrictCentersGeoJSON() },
+    'abakan-buildings-custom': { type: 'geojson', data: EMPTY_GEOJSON },
+    'abakan-landmarks': { type: 'geojson', data: getLandmarksGeoJSON() },
+  };
+
+  if (mode === 'satellite') {
+    sources['esri-satellite'] = {
       type: 'raster',
       tiles: [
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       ],
       tileSize: 256,
       attribution: 'Esri World Imagery',
-    },
-    'carto-basemap': {
-      type: 'raster',
-      tiles: [cartoTileUrl],
-      tileSize: 256,
-      attribution: '© OpenStreetMap · CARTO',
-    },
-    'abakan-districts': { type: 'geojson', data: getDistrictsGeoJSON() },
-    'abakan-district-centers': { type: 'geojson', data: getDistrictCentersGeoJSON() },
-    'abakan-streets': { type: 'geojson', data: ABAKAN_STREETS_GEOJSON },
-    'abakan-buildings-custom': { type: 'geojson', data: EMPTY_GEOJSON },
-    'abakan-landmarks': { type: 'geojson', data: getLandmarksGeoJSON() },
-  };
+    };
+  }
 
   const layers: maplibregl.LayerSpecification[] = [
     {
@@ -241,44 +337,362 @@ export function buildBaseStyle(
     },
   ];
 
-  // Textured Ground Basemap Layer (Always textured!)
   if (mode === 'satellite') {
     layers.push({
       id: 'satellite-tiles',
       type: 'raster',
       source: 'esri-satellite',
       paint: {
-        'raster-opacity': atmosphere === 'night' ? 0.58 : atmosphere === 'sunset' ? 0.85 : 1.0,
-        'raster-saturation': atmosphere === 'night' ? -0.35 : 0.1,
-        'raster-contrast': 0.08,
+        'raster-opacity': atmosphere === 'night' ? 0.55 : atmosphere === 'sunset' ? 0.85 : 0.96,
+        'raster-saturation': atmosphere === 'night' ? -0.35 : 0.05,
       },
     });
   } else {
-    layers.push({
-      id: 'carto-tiles',
-      type: 'raster',
-      source: 'carto-basemap',
-      paint: {
-        'raster-opacity': mode === 'digital' ? 0.82 : 0.98,
-        'raster-saturation': mode === 'digital' ? -0.2 : 0.05,
+    // Pure vector landuse & parks (clean architectural surface, NO blurry satellite grass!)
+    layers.push(
+      {
+        id: 'landuse-residential',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'landuse',
+        filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
+        paint: { 'fill-color': p.residentialLand },
       },
-    });
+      {
+        id: 'landuse-industrial',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'landuse',
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['industrial', 'commercial', 'railway', 'military']],
+        ],
+        paint: { 'fill-color': p.industrialLand },
+      },
+      {
+        id: 'landcover-wood-park',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'landcover',
+        filter: ['in', ['get', 'class'], ['literal', ['wood', 'grass', 'park']]],
+        paint: {
+          'fill-color': p.park,
+          'fill-opacity': 0.55,
+        },
+      },
+      {
+        id: 'park-areas',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'park',
+        paint: {
+          'fill-color': p.park,
+          'fill-opacity': 0.85,
+        },
+      },
+      {
+        id: 'park-outline',
+        type: 'line',
+        source: 'openfreemap',
+        'source-layer': 'park',
+        paint: {
+          'line-color': p.parkOutline,
+          'line-width': 1.2,
+          'line-opacity': 0.65,
+        },
+      }
+    );
   }
 
-  // Natural 3D Hillshade relief from AWS Terrarium DEM
+  // Subtle 3D terrain hillshade (gentle relief shading on Samokhval & hills)
   layers.push({
     id: 'abakan-hillshade',
     type: 'hillshade',
     source: 'terrain-dem',
     paint: {
-      'hillshade-exaggeration': 0.45,
+      'hillshade-exaggeration': mode === 'satellite' ? 0.4 : 0.25,
       'hillshade-shadow-color': '#0f172a',
       'hillshade-highlight-color': atmosphere === 'sunset' ? '#fdba74' : '#ffffff',
-      'hillshade-accent-color': '#334155',
+      'hillshade-accent-color': '#64748b',
     },
   });
 
-  // Optional district boundaries (off by default, toggleable in Layers)
+  // Clean vector water (Abakan River, Yenisei River, channels, lakes)
+  if (mode !== 'satellite') {
+    layers.push(
+      {
+        id: 'water-polygons',
+        type: 'fill',
+        source: 'openfreemap',
+        'source-layer': 'water',
+        paint: {
+          'fill-color': p.water,
+          'fill-opacity': 0.95,
+        },
+      },
+      {
+        id: 'water-outline',
+        type: 'line',
+        source: 'openfreemap',
+        'source-layer': 'water',
+        paint: {
+          'line-color': p.waterOutline,
+          'line-width': 1.5,
+          'line-opacity': 0.7,
+        },
+      },
+      {
+        id: 'waterway-lines',
+        type: 'line',
+        source: 'openfreemap',
+        'source-layer': 'waterway',
+        paint: {
+          'line-color': p.water,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 5],
+        },
+      }
+    );
+  }
+
+  // Airport Runways & Taxiways (Abakan Airport UNAA)
+  layers.push(
+    {
+      id: 'aeroway-apron',
+      type: 'fill',
+      source: 'openfreemap',
+      'source-layer': 'aeroway',
+      filter: ['==', ['get', 'class'], 'apron'],
+      paint: { 'fill-color': p.industrialLand, 'fill-opacity': 0.9 },
+    },
+    {
+      id: 'aeroway-taxiway',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'aeroway',
+      filter: ['==', ['get', 'class'], 'taxiway'],
+      paint: {
+        'line-color': p.runway,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 10],
+      },
+    },
+    {
+      id: 'aeroway-runway',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'aeroway',
+      filter: ['==', ['get', 'class'], 'runway'],
+      paint: {
+        'line-color': p.runway,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 15, 22],
+      },
+    },
+    {
+      id: 'aeroway-runway-marking',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'aeroway',
+      filter: ['==', ['get', 'class'], 'runway'],
+      paint: {
+        'line-color': '#f8fafc',
+        'line-width': 1.5,
+        'line-dasharray': [4, 4],
+      },
+    }
+  );
+
+  // =========================================================================
+  // CRAFTED MULTI-LAYER VECTOR ROAD NETWORK (from OpenFreeMap transportation)
+  // =========================================================================
+  layers.push(
+    // 1. Pedestrian footpaths & park alleys
+    {
+      id: 'roads-paths',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 13.5,
+      filter: ['in', ['get', 'class'], ['literal', ['path', 'track']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.pathColor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0.8, 17, 2.5],
+        'line-dasharray': [2, 1.5],
+        'line-opacity': 0.85,
+      },
+    },
+    // 2. Courtyard & service driveways casing + surface
+    {
+      id: 'roads-service-casing',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 13.5,
+      filter: ['==', ['get', 'class'], 'service'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1.8, 17, 6],
+      },
+    },
+    {
+      id: 'roads-service-fill',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 13.5,
+      filter: ['==', ['get', 'class'], 'service'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadMinor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1, 17, 4],
+      },
+    },
+    // 3. Residential streets (minor)
+    {
+      id: 'roads-minor-casing',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 12.2,
+      filter: ['==', ['get', 'class'], 'minor'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 16, 10, 18, 18],
+      },
+    },
+    {
+      id: 'roads-minor-fill',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 12.2,
+      filter: ['==', ['get', 'class'], 'minor'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadMinor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 16, 7.5, 18, 14],
+      },
+    },
+    // 4. Tertiary & Secondary Streets (Щетинкина, Пушкина, Кирова, Крылова, Шевченко)
+    {
+      id: 'roads-secondary-casing',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 7, 17, 17],
+      },
+    },
+    {
+      id: 'roads-secondary-fill',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadSecondary,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 5, 17, 13.5],
+      },
+    },
+    {
+      id: 'roads-secondary-divider',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 14,
+      filter: ['==', ['get', 'class'], 'secondary'],
+      paint: {
+        'line-color': p.roadCenterline,
+        'line-width': 1,
+        'line-dasharray': [4, 4],
+        'line-opacity': 0.55,
+      },
+    },
+    // 5. Primary Avenues & Federal Highways (Ленина, Дружбы Народов, Р-257)
+    {
+      id: 'roads-primary-casing',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.8, 14, 10, 17, 22],
+      },
+    },
+    {
+      id: 'roads-primary-fill',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.roadPrimary,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.4, 14, 7.5, 17, 18],
+      },
+    },
+    {
+      id: 'roads-primary-centerline',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      minzoom: 12.5,
+      filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
+      paint: {
+        'line-color': p.roadCenterline,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 0.8, 16, 1.8],
+        'line-opacity': 0.9,
+      },
+    },
+    // 6. Bridges highlight (Коммунальный мост и др.)
+    {
+      id: 'roads-bridges-casing',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': p.bridgeCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 4, 16, 14],
+        'line-gap-width': 2,
+      },
+    },
+    // 7. South-Siberian Railway (ж/д магистраль)
+    {
+      id: 'roads-rail-bed',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['==', ['get', 'class'], 'rail'],
+      paint: {
+        'line-color': p.railBed,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 6],
+      },
+    },
+    {
+      id: 'roads-rail-ties',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['==', ['get', 'class'], 'rail'],
+      paint: {
+        'line-color': p.railDash,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3.2],
+        'line-dasharray': [2.5, 2.5],
+      },
+    }
+  );
+
+  // Optional district boundaries (hidden by default)
   layers.push(
     {
       id: 'abakan-districts-fill',
@@ -304,42 +718,7 @@ export function buildBaseStyle(
     }
   );
 
-  // Arterial highlights & railway
-  layers.push(
-    {
-      id: 'abakan-streets-line',
-      type: 'line',
-      source: 'abakan-streets',
-      filter: ['!=', ['get', 'kind'], 'railway'],
-      paint: {
-        'line-color': [
-          'match',
-          ['get', 'kind'],
-          'primary',
-          p.streetPrimary,
-          'highway',
-          '#f59e0b',
-          p.streetSecondary,
-        ],
-        'line-width': ['match', ['get', 'kind'], 'primary', 2.8, 'highway', 3.4, 1.5],
-        'line-opacity': mode === 'digital' ? 0.72 : 0.32,
-      },
-    },
-    {
-      id: 'abakan-railway-line',
-      type: 'line',
-      source: 'abakan-streets',
-      filter: ['==', ['get', 'kind'], 'railway'],
-      paint: {
-        'line-color': '#f43f5e',
-        'line-width': 2.2,
-        'line-dasharray': [2, 2],
-        'line-opacity': 0.75,
-      },
-    }
-  );
-
-  // REAL OpenStreetMap 3D buildings from OpenFreeMap across ALL modes!
+  // REAL OpenStreetMap 3D buildings from OpenFreeMap
   layers.push({
     id: 'osm-buildings-3d',
     type: 'fill-extrusion',
@@ -378,11 +757,11 @@ export function buildBaseStyle(
         ['coalesce', ['get', 'render_min_height'], 0],
       ],
       'fill-extrusion-vertical-gradient': true,
-      'fill-extrusion-opacity': mode === 'satellite' ? 0.84 : 0.92,
+      'fill-extrusion-opacity': 0.94,
     },
   });
 
-  // Optional Overpass Live-Loaded detailed buildings override layer
+  // Optional Overpass live-loaded buildings
   layers.push({
     id: 'abakan-buildings-3d',
     type: 'fill-extrusion',
@@ -402,11 +781,31 @@ export function buildBaseStyle(
       'fill-extrusion-height': ['get', 'height'],
       'fill-extrusion-base': ['coalesce', ['get', 'base'], 0],
       'fill-extrusion-vertical-gradient': true,
-      'fill-extrusion-opacity': 0.92,
+      'fill-extrusion-opacity': 0.95,
     },
   });
 
-  // District labels (hidden unless districts toggled on)
+  // Street name labels from OpenFreeMap
+  layers.push({
+    id: 'roads-labels',
+    type: 'symbol',
+    source: 'openfreemap',
+    'source-layer': 'transportation_name',
+    minzoom: 13.3,
+    layout: {
+      'symbol-placement': 'line',
+      'text-field': ['coalesce', ['get', 'name:ru'], ['get', 'name']],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 10, 17, 13],
+      'text-max-angle': 30,
+    },
+    paint: {
+      'text-color': p.roadLabelColor,
+      'text-halo-color': p.textHalo,
+      'text-halo-width': 2,
+    },
+  });
+
+  // District labels (hidden by default)
   layers.push({
     id: 'abakan-district-labels',
     type: 'symbol',
@@ -485,10 +884,31 @@ export function applyLayerVisibility(map: maplibregl.Map, vis: LayerVisibility):
   setVis('abakan-districts-line', vis.districts);
   setVis('abakan-district-labels', vis.districts && vis.labels);
 
-  setVis('abakan-streets-line', vis.streets);
-  setVis('abakan-railway-line', vis.streets);
+  const roadLayerIds = [
+    'roads-paths',
+    'roads-service-casing',
+    'roads-service-fill',
+    'roads-minor-casing',
+    'roads-minor-fill',
+    'roads-secondary-casing',
+    'roads-secondary-fill',
+    'roads-secondary-divider',
+    'roads-primary-casing',
+    'roads-primary-fill',
+    'roads-primary-centerline',
+    'roads-bridges-casing',
+    'roads-rail-bed',
+    'roads-rail-ties',
+  ];
+  for (const rid of roadLayerIds) {
+    setVis(rid, vis.streets);
+  }
+  setVis('roads-labels', vis.streets && vis.labels);
 
   setVis('abakan-hillshade', vis.riversAndRelief);
+  setVis('water-polygons', vis.riversAndRelief);
+  setVis('water-outline', vis.riversAndRelief);
+  setVis('waterway-lines', vis.riversAndRelief);
   if (vis.riversAndRelief) {
     if (!map.getTerrain() && map.getSource('terrain-dem')) {
       map.setTerrain({ source: 'terrain-dem', exaggeration: 1.4 });

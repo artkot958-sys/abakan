@@ -71,28 +71,28 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Map Mode Switcher */}
         <div className="flex items-center rounded-xl border border-slate-700/60 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl">
           <button
-            onClick={() => onChangeMapStyle('digital')}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-              mapStyleMode === 'digital'
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-slate-800/80'
-            }`}
-            title="Встроенная цифровая 3D-модель Абакана (мгновенный рендер)"
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Цифровой 3D</span>
-          </button>
-          <button
             onClick={() => onChangeMapStyle('osm3d')}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
               mapStyleMode === 'osm3d'
                 ? 'bg-sky-500 text-white shadow-sm'
                 : 'text-slate-300 hover:bg-slate-800/80'
             }`}
-            title="Векторная карта OpenStreetMap с 3D-зданиями"
+            title="Векторная 3D-карта с проработанными дорогами и зданиями"
           >
             <Globe2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">OSM 3D</span>
+            <span className="hidden sm:inline">Карта 3D</span>
+          </button>
+          <button
+            onClick={() => onChangeMapStyle('digital')}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+              mapStyleMode === 'digital'
+                ? 'bg-sky-500 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-800/80'
+            }`}
+            title="Тёмный цифровой неон-чертёж города"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Цифровой 3D</span>
           </button>
           <button
             onClick={() => onChangeMapStyle('satellite')}
