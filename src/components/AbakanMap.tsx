@@ -230,14 +230,17 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     });
 
     map.on('idle', () => {
-      if (buildingsCacheRef.current.size < 40) {
+      if (buildingsCacheRef.current.size < 5000) {
         extractInstantVectorBuildings();
       }
     });
 
     map.on('moveend', () => {
       const c = map.getCenter();
-      if (map.getZoom() >= 13.6) {
+      if (map.getZoom() >= 13.5) {
+        if (buildingsCacheRef.current.size < 5000) {
+          extractInstantVectorBuildings();
+        }
         void loadSectorBuildings(c.lng, c.lat);
       }
       if (map.isStyleLoaded()) {
@@ -246,7 +249,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     });
 
     map.on('sourcedata', (e) => {
-      if (e.sourceId === 'openfreemap' && e.isSourceLoaded && buildingsCacheRef.current.size < 40) {
+      if (e.sourceId === 'openfreemap' && e.isSourceLoaded && buildingsCacheRef.current.size < 800) {
         extractInstantVectorBuildings();
       }
       if (

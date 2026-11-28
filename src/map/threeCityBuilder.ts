@@ -767,7 +767,7 @@ export class ThreeCityBuilder {
 
     const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
     group.position.set(mc.x, mc.y, mc.z ?? 0);
-    group.scale.set(this.scale, -this.scale, this.scale);
+    group.scale.set(this.scale, this.scale, this.scale);
     group.rotation.x = Math.PI / 2;
 
     return group;
@@ -842,7 +842,7 @@ export class ThreeCityBuilder {
 
     const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
     group.position.set(mc.x, mc.y, mc.z ?? 0);
-    group.scale.set(this.scale, -this.scale, this.scale);
+    group.scale.set(this.scale, this.scale, this.scale);
     group.rotation.x = Math.PI / 2;
 
     return group;

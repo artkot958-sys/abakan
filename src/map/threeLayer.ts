@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import maplibregl from 'maplibre-gl';
-import { ABAKAN_LANDMARKS, ABAKAN_STREETS_GEOJSON } from '../data/abakanGeo';
+import { ABAKAN_CENTER, ABAKAN_LANDMARKS, ABAKAN_STREETS_GEOJSON } from '../data/abakanGeo';
 import { ThreeCityBuilder, type OsmBuildingData } from './threeCityBuilder';
 import type { AtmosphereMode, AbakanLandmark } from '../types/abakan';
 
@@ -199,6 +199,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   private cityBuilder: ThreeCityBuilder | null = null;
   private cachedBuildings: OsmBuildingData[] = [];
   private showBuildings3D = true;
+  private lastBuiltTerrainElev = -9999;
 
   private ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   private sunLight = new THREE.DirectionalLight(0xfff5e4, 1.5);
@@ -292,6 +293,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
       this.cityRootGroup.remove(child);
     }
     if (this.cachedBuildings.length === 0) return;
+    this.lastBuiltTerrainElev = this.getGroundAltitude(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
     const built = this.cityBuilder.buildCityGroup(this.cachedBuildings, (lng, lat) =>
       this.getGroundAltitude(lng, lat)
     );
@@ -357,7 +359,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     const terrain = this.map.getTerrain();
     if (!terrain) return 0;
     const elev = this.map.queryTerrainElevation([lng, lat]);
-    return elev ?? 245;
+    return elev ?? 0;
   }
 
   private placeAtLngLat(
@@ -370,7 +372,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], altitudeMeters);
     const scale = mc.meterInMercatorCoordinateUnits() * scaleMultiplier;
     obj.position.set(mc.x, mc.y, mc.z ?? 0);
-    obj.scale.set(scale, -scale, scale);
+    obj.scale.set(scale, scale, scale);
     obj.rotation.x = Math.PI / 2;
   }
 
@@ -830,6 +832,15 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   }
 
   private updateTerrainSnapAndAnimations(dt: number, elapsed: number): void {
+    // Auto-snap city buildings & trees when DEM terrain finishes loading or shifts
+    if (this.cachedBuildings.length > 0 && this.map?.getTerrain()) {
+      const curElev = this.getGroundAltitude(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
+      if (Math.abs(curElev - this.lastBuiltTerrainElev) > 4 && curElev > 0) {
+        this.rebuildCityBuildings();
+        this.rebuildTrees();
+      }
+    }
+
     // Snap landmarks onto live DEM terrain elevation when terrain tiles load
     for (const item of this.placedLandmarks) {
       const groundAlt = this.getGroundAltitude(item.lm.coordinates[0], item.lm.coordinates[1]);
@@ -891,7 +902,8 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     const matrix = new THREE.Matrix4().fromArray(
       args.defaultProjectionData.mainMatrix as unknown as number[]
     );
-    this.camera.projectionMatrix = matrix;
+    this.camera.projectionMatrix.copy(matrix);
+    this.camera.projectionMatrixInverse.copy(matrix).invert();
 
     this.renderer.resetState();
     this.renderer.render(this.scene, this.camera);

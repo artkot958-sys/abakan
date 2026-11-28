@@ -1005,7 +1005,6 @@ export function extractBuildingsFromMapSource(map: maplibregl.Map): ThreeCityFet
   const seenKeys = new Set<string>();
   const buildings: OsmBuildingData[] = [];
   const features: GeoJSON.Feature[] = [];
-  let syntheticId = 1;
 
   for (const f of rawBuildings) {
     const props = f.properties || {};
@@ -1034,7 +1033,10 @@ export function extractBuildingsFromMapSource(map: maplibregl.Map): ThreeCityFet
 
     const h = Math.max(4, Number(props['render_height'] ?? 10));
     const floors = Math.max(1, Math.round(h / 3.1));
-    const id = typeof f.id === 'number' ? f.id : syntheticId++;
+    const spatialHash =
+      Math.abs(Math.round((cx - 91) * 100000)) * 100000 +
+      Math.abs(Math.round((cz - 53) * 100000));
+    const id = typeof f.id === 'number' && f.id > 0 ? f.id : spatialHash;
 
     // Match nearest POI within ~32m
     let category: BuildingCategory =
