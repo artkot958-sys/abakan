@@ -158,6 +158,28 @@ function createPlazaTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createBrushedMetalTexture(baseHex: string, streakHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = streakHex;
+  ctx.lineWidth = 1;
+  for (let y = 0; y < 128; y += 4) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(128, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   id = 'abakan-three-landmarks';
   type: 'custom' = 'custom';
@@ -192,6 +214,8 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   private stoneTex!: THREE.CanvasTexture;
   private pitchTex!: THREE.CanvasTexture;
   private plazaTex!: THREE.CanvasTexture;
+  private goldTex!: THREE.CanvasTexture;
+  private roofMetalTex!: THREE.CanvasTexture;
 
   onAdd(map: maplibregl.Map, gl: WebGLRenderingContext): void {
     this.map = map;
@@ -201,6 +225,8 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.stoneTex = createStoneTexture('#f1f5f9');
     this.pitchTex = createStadiumPitchTexture();
     this.plazaTex = createPlazaTexture();
+    this.goldTex = createBrushedMetalTexture('#fbbf24', 'rgba(255,255,255,0.22)');
+    this.roofMetalTex = createBrushedMetalTexture('#334155', 'rgba(148,163,184,0.2)');
 
     this.scene.add(this.ambientLight);
     this.sunLight.position.set(0.45, -0.5, 0.9);
@@ -369,11 +395,11 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.glowMaterials.push(glassFacadeMat);
 
     const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
+      map: this.goldTex,
       emissive: 0xb45309,
       emissiveIntensity: 0.35,
-      roughness: 0.2,
-      metalness: 0.88,
+      roughness: 0.22,
+      metalness: 0.85,
     });
 
     switch (lm.modelType) {
@@ -427,7 +453,11 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
       }
 
       case 'government': {
-        const accentMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+        const accentMat = new THREE.MeshStandardMaterial({
+          map: this.roofMetalTex,
+          roughness: 0.55,
+          metalness: 0.3,
+        });
 
         const mainBody = new THREE.Mesh(new THREE.BoxGeometry(72, 22, 20), facadeMat);
         mainBody.position.y = 11;

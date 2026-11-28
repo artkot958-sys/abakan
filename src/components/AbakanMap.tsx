@@ -6,6 +6,7 @@ import {
   ABAKAN_LANDMARKS,
 } from '../data/abakanGeo';
 import { applyLayerVisibility, buildBaseStyle, EMPTY_GEOJSON } from '../map/abakanStyle';
+import { registerMapTextures, registerSingleMissingTexture } from '../map/textures';
 import { AbakanThreeLayer } from '../map/threeLayer';
 import type {
   AtmosphereMode,
@@ -58,6 +59,9 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
   const atmosphereRef = useRef(atmosphere);
   atmosphereRef.current = atmosphere;
 
+  const mapStyleModeRef = useRef(mapStyleMode);
+  mapStyleModeRef.current = mapStyleMode;
+
   const customOsmRef = useRef(customOsmGeoJSON);
   customOsmRef.current = customOsmGeoJSON;
 
@@ -85,7 +89,12 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     const threeLayer = new AbakanThreeLayer();
     threeLayerRef.current = threeLayer;
 
+    map.on('styleimagemissing', (e) => {
+      registerSingleMissingTexture(map, e.id, atmosphereRef.current, mapStyleModeRef.current);
+    });
+
     const attachThreeAndLayers = () => {
+      registerMapTextures(map, atmosphereRef.current, mapStyleModeRef.current);
       if (!map.getLayer(threeLayer.id)) {
         map.addLayer(threeLayer);
       }
