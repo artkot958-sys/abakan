@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import maplibregl from 'maplibre-gl';
 import { ABAKAN_LANDMARKS, ABAKAN_STREETS_GEOJSON } from '../data/abakanGeo';
+import { ThreeCityBuilder, type OsmBuildingData } from './threeCityBuilder';
 import type { AtmosphereMode, AbakanLandmark } from '../types/abakan';
 
 interface AnimatedTrafficItem {
@@ -192,6 +193,12 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
 
   private landmarksGroup = new THREE.Group();
   private trafficGroup = new THREE.Group();
+  private cityRootGroup = new THREE.Group();
+  private treesRootGroup = new THREE.Group();
+
+  private cityBuilder: ThreeCityBuilder | null = null;
+  private cachedBuildings: OsmBuildingData[] = [];
+  private showBuildings3D = true;
 
   private ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   private sunLight = new THREE.DirectionalLight(0xfff5e4, 1.5);
@@ -236,6 +243,11 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
 
     this.scene.add(this.landmarksGroup);
     this.scene.add(this.trafficGroup);
+    this.scene.add(this.cityRootGroup);
+    this.scene.add(this.treesRootGroup);
+
+    this.cityBuilder = new ThreeCityBuilder('day');
+    this.rebuildTrees();
 
     this.buildLandmarks();
     this.buildTrafficPulses();
@@ -253,14 +265,49 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.map = null;
   }
 
-  setVisibility(showModels: boolean, showTraffic: boolean): void {
+  setCityBuildings(buildings: OsmBuildingData[]): void {
+    this.cachedBuildings = buildings;
+    this.rebuildCityBuildings();
+  }
+
+  rebuildCityBuildings(): void {
+    if (!this.cityBuilder || !this.map) return;
+    while (this.cityRootGroup.children.length > 0) {
+      const child = this.cityRootGroup.children[0];
+      this.cityRootGroup.remove(child);
+    }
+    if (this.cachedBuildings.length === 0) return;
+    const built = this.cityBuilder.buildCityGroup(this.cachedBuildings, (lng, lat) =>
+      this.getGroundAltitude(lng, lat)
+    );
+    this.cityRootGroup.add(built);
+    this.map.triggerRepaint();
+  }
+
+  rebuildTrees(): void {
+    if (!this.cityBuilder || !this.map) return;
+    while (this.treesRootGroup.children.length > 0) {
+      this.treesRootGroup.remove(this.treesRootGroup.children[0]);
+    }
+    const trees = this.cityBuilder.buildTreesGroup((lng, lat) => this.getGroundAltitude(lng, lat));
+    this.treesRootGroup.add(trees);
+  }
+
+  setVisibility(showModels: boolean, showTraffic: boolean, showBuildings3D = true): void {
     this.showModels = showModels;
     this.showTraffic = showTraffic;
+    this.showBuildings3D = showBuildings3D;
     this.landmarksGroup.visible = showModels;
+    this.treesRootGroup.visible = showModels;
     this.trafficGroup.visible = showTraffic;
+    this.cityRootGroup.visible = showBuildings3D;
   }
 
   setAtmosphere(mode: AtmosphereMode): void {
+    this.cityBuilder?.initMaterials(mode);
+    if (this.cachedBuildings.length > 0) {
+      this.rebuildCityBuildings();
+    }
     if (mode === 'day') {
       this.ambientLight.color.setHex(0xffffff);
       this.ambientLight.intensity = 0.95;

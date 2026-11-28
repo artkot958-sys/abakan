@@ -1,5 +1,6 @@
 import type maplibregl from 'maplibre-gl';
 import { ABAKAN_DISTRICTS, ABAKAN_LANDMARKS } from '../data/abakanGeo';
+import type { BuildingCategory, OsmBuildingData } from './threeCityBuilder';
 import type { AtmosphereMode, LayerVisibility, MapStyleMode } from '../types/abakan';
 
 export const EMPTY_GEOJSON: GeoJSON.FeatureCollection = {
@@ -122,53 +123,140 @@ export function getLightSpec(atmosphere: AtmosphereMode): maplibregl.LightSpecif
   };
 }
 
-function getAccentColors(atmosphere: AtmosphereMode, mode: MapStyleMode) {
+function getPalette(atmosphere: AtmosphereMode, mode: MapStyleMode) {
   if (mode === 'digital') {
     return {
-      bg: '#070e1c',
+      bg: '#060c18',
+      residentialLand: '#0b1324',
+      industrialLand: '#0e172a',
+      park: '#0a2622',
       parkOutline: '#10b981',
+      water: '#082647',
       waterOutline: '#0ea5e9',
       roadCasing: '#020617',
+      roadMinor: '#1b2b47',
+      roadSecondary: '#223a60',
+      roadPrimary: '#0c4a6e',
       roadCenterline: '#38bdf8',
+      pathColor: '#1e293b',
+      railBed: '#0f172a',
+      railDash: '#f43f5e',
       bridgeCasing: '#38bdf8',
+      runway: '#1e293b',
+      buildingLow: '#17253b',
+      buildingMid: '#1d4ed8',
+      buildingHigh: '#38bdf8',
       textColor: '#e0f2fe',
       textHalo: '#020617',
       roadLabelColor: '#7dd3fc',
     };
   }
+
+  if (mode === 'satellite') {
+    return {
+      bg: '#101820',
+      residentialLand: 'transparent',
+      industrialLand: 'transparent',
+      park: 'rgba(16,185,129,0.12)',
+      parkOutline: '#10b981',
+      water: 'rgba(14,165,233,0.2)',
+      waterOutline: '#38bdf8',
+      roadCasing: '#0f172a',
+      roadMinor: '#334155',
+      roadSecondary: '#475569',
+      roadPrimary: '#334155',
+      roadCenterline: '#fbbf24',
+      pathColor: '#94a3b8',
+      railBed: '#1e293b',
+      railDash: '#f43f5e',
+      bridgeCasing: '#e2e8f0',
+      runway: '#1e293b',
+      buildingLow: atmosphere === 'night' ? '#334155' : '#e2e8f0',
+      buildingMid: atmosphere === 'night' ? '#475569' : '#cbd5e1',
+      buildingHigh: atmosphere === 'night' ? '#38bdf8' : '#93c5fd',
+      textColor: '#ffffff',
+      textHalo: '#0f172a',
+      roadLabelColor: '#f8fafc',
+    };
+  }
+
   if (atmosphere === 'day') {
     return {
-      bg: '#e3e8ef',
-      parkOutline: '#6ec287',
+      bg: '#e5e9ef',
+      residentialLand: '#dce2ea',
+      industrialLand: '#d1d9e4',
+      park: '#c6e5cf',
+      parkOutline: '#86c99b',
+      water: '#7dc4f8',
       waterOutline: '#3b9be3',
-      roadCasing: '#aeb9c9',
+      roadCasing: '#b4c0cf',
+      roadMinor: '#ffffff',
+      roadSecondary: '#f8fafc',
+      roadPrimary: '#475569',
       roadCenterline: '#fbbf24',
+      pathColor: '#cbd5e1',
+      railBed: '#64748b',
+      railDash: '#f8fafc',
       bridgeCasing: '#475569',
+      runway: '#334155',
+      buildingLow: '#e8e0d5',
+      buildingMid: '#cbd5e1',
+      buildingHigh: '#60a5fa',
       textColor: '#0f172a',
       textHalo: '#ffffff',
       roadLabelColor: '#1e293b',
     };
   }
+
   if (atmosphere === 'sunset') {
     return {
-      bg: '#202436',
+      bg: '#1c1f2e',
+      residentialLand: '#222638',
+      industrialLand: '#272b3f',
+      park: '#1b3532',
       parkOutline: '#2dd4bf',
+      water: '#1a365d',
       waterOutline: '#38bdf8',
       roadCasing: '#0f172a',
+      roadMinor: '#334155',
+      roadSecondary: '#475569',
+      roadPrimary: '#3b4259',
       roadCenterline: '#fb923c',
+      pathColor: '#475569',
+      railBed: '#1e293b',
+      railDash: '#fda4af',
       bridgeCasing: '#f97316',
+      runway: '#1e293b',
+      buildingLow: '#475569',
+      buildingMid: '#64748b',
+      buildingHigh: '#f97316',
       textColor: '#fef3c7',
       textHalo: '#0f172a',
       roadLabelColor: '#fed7aa',
     };
   }
+
   return {
-    bg: '#0c1322',
+    bg: '#0b111e',
+    residentialLand: '#111829',
+    industrialLand: '#141d30',
+    park: '#0e2824',
     parkOutline: '#10b981',
+    water: '#09223f',
     waterOutline: '#0ea5e9',
     roadCasing: '#020617',
+    roadMinor: '#1e293b',
+    roadSecondary: '#293548',
+    roadPrimary: '#334155',
     roadCenterline: '#38bdf8',
+    pathColor: '#1e293b',
+    railBed: '#0f172a',
+    railDash: '#f43f5e',
     bridgeCasing: '#38bdf8',
+    runway: '#1e293b',
+    buildingLow: '#1e293b',
+    buildingMid: '#334155',
+    buildingHigh: '#38bdf8',
     textColor: '#f1f5f9',
     textHalo: '#020617',
     roadLabelColor: '#bae6fd',
@@ -179,7 +267,7 @@ export function buildBaseStyle(
   mode: MapStyleMode,
   atmosphere: AtmosphereMode
 ): maplibregl.StyleSpecification {
-  const c = getAccentColors(atmosphere, mode);
+  const p = getPalette(atmosphere, mode);
 
   const sources: Record<string, maplibregl.SourceSpecification> = {
     'terrain-dem': {
@@ -215,10 +303,7 @@ export function buildBaseStyle(
     {
       id: 'background',
       type: 'background',
-      paint: {
-        'background-color': c.bg,
-        'background-pattern': 'tex-ground',
-      },
+      paint: { 'background-color': p.bg },
     },
   ];
 
@@ -233,7 +318,6 @@ export function buildBaseStyle(
       },
     });
   } else {
-    // Textured vector landuse, courtyards, industrial zones, and parks
     layers.push(
       {
         id: 'landuse-residential',
@@ -241,7 +325,7 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'landuse',
         filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
-        paint: { 'fill-pattern': 'tex-residential' },
+        paint: { 'fill-color': p.residentialLand },
       },
       {
         id: 'landuse-industrial',
@@ -253,7 +337,7 @@ export function buildBaseStyle(
           ['get', 'class'],
           ['literal', ['industrial', 'commercial', 'railway', 'military']],
         ],
-        paint: { 'fill-pattern': 'tex-industrial' },
+        paint: { 'fill-color': p.industrialLand },
       },
       {
         id: 'landcover-wood-park',
@@ -262,8 +346,8 @@ export function buildBaseStyle(
         'source-layer': 'landcover',
         filter: ['in', ['get', 'class'], ['literal', ['wood', 'grass', 'park']]],
         paint: {
-          'fill-pattern': 'tex-park',
-          'fill-opacity': 0.72,
+          'fill-color': p.park,
+          'fill-opacity': 0.65,
         },
       },
       {
@@ -272,8 +356,8 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'park',
         paint: {
-          'fill-pattern': 'tex-park',
-          'fill-opacity': 0.92,
+          'fill-color': p.park,
+          'fill-opacity': 0.9,
         },
       },
       {
@@ -282,28 +366,26 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'park',
         paint: {
-          'line-color': c.parkOutline,
+          'line-color': p.parkOutline,
           'line-width': 1.2,
-          'line-opacity': 0.7,
+          'line-opacity': 0.65,
         },
       }
     );
   }
 
-  // 3D Terrain Hillshade
   layers.push({
     id: 'abakan-hillshade',
     type: 'hillshade',
     source: 'terrain-dem',
     paint: {
-      'hillshade-exaggeration': mode === 'satellite' ? 0.4 : 0.28,
+      'hillshade-exaggeration': mode === 'satellite' ? 0.4 : 0.25,
       'hillshade-shadow-color': '#0f172a',
       'hillshade-highlight-color': atmosphere === 'sunset' ? '#fdba74' : '#ffffff',
       'hillshade-accent-color': '#64748b',
     },
   });
 
-  // Textured Water (Abakan & Yenisei rivers, canals, lakes)
   if (mode !== 'satellite') {
     layers.push(
       {
@@ -312,8 +394,8 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'water',
         paint: {
-          'fill-pattern': 'tex-water',
-          'fill-opacity': 0.96,
+          'fill-color': p.water,
+          'fill-opacity': 0.95,
         },
       },
       {
@@ -322,9 +404,9 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'water',
         paint: {
-          'line-color': c.waterOutline,
-          'line-width': 1.6,
-          'line-opacity': 0.75,
+          'line-color': p.waterOutline,
+          'line-width': 1.5,
+          'line-opacity': 0.7,
         },
       },
       {
@@ -333,14 +415,14 @@ export function buildBaseStyle(
         source: 'openfreemap',
         'source-layer': 'waterway',
         paint: {
-          'line-pattern': 'tex-water',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 6],
+          'line-color': p.water,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 5],
         },
       }
     );
   }
 
-  // Textured Airport Apron, Taxiways & Runway
+  // Airport Runways & Taxiways
   layers.push(
     {
       id: 'aeroway-apron',
@@ -348,7 +430,7 @@ export function buildBaseStyle(
       source: 'openfreemap',
       'source-layer': 'aeroway',
       filter: ['==', ['get', 'class'], 'apron'],
-      paint: { 'fill-pattern': 'tex-industrial', 'fill-opacity': 0.95 },
+      paint: { 'fill-color': p.industrialLand, 'fill-opacity': 0.9 },
     },
     {
       id: 'aeroway-taxiway',
@@ -357,8 +439,8 @@ export function buildBaseStyle(
       'source-layer': 'aeroway',
       filter: ['==', ['get', 'class'], 'taxiway'],
       paint: {
-        'line-pattern': 'tex-asphalt',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 12],
+        'line-color': p.runway,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 10],
       },
     },
     {
@@ -368,8 +450,8 @@ export function buildBaseStyle(
       'source-layer': 'aeroway',
       filter: ['==', ['get', 'class'], 'runway'],
       paint: {
-        'line-pattern': 'tex-asphalt-primary',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 15, 24],
+        'line-color': p.runway,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 15, 22],
       },
     },
     {
@@ -386,11 +468,8 @@ export function buildBaseStyle(
     }
   );
 
-  // =========================================================================
-  // TEXTURED MULTI-LAYER ROAD NETWORK
-  // =========================================================================
+  // Clean, smooth vector roads (zero pixelated line-pattern!)
   layers.push(
-    // Footpaths & Park Walkways (cobblestone/paving texture)
     {
       id: 'roads-paths',
       type: 'line',
@@ -400,12 +479,12 @@ export function buildBaseStyle(
       filter: ['in', ['get', 'class'], ['literal', ['path', 'track']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-pattern': 'tex-cobble',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1.4, 17, 4],
-        'line-opacity': 0.9,
+        'line-color': p.pathColor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0.9, 17, 2.8],
+        'line-dasharray': [2, 1.5],
+        'line-opacity': 0.85,
       },
     },
-    // Service / Courtyard Driveways (asphalt texture)
     {
       id: 'roads-service-casing',
       type: 'line',
@@ -415,8 +494,8 @@ export function buildBaseStyle(
       filter: ['==', ['get', 'class'], 'service'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': c.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 17, 6.5],
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1.8, 17, 6],
       },
     },
     {
@@ -428,11 +507,10 @@ export function buildBaseStyle(
       filter: ['==', ['get', 'class'], 'service'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-pattern': 'tex-asphalt',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1.2, 17, 4.5],
+        'line-color': p.roadMinor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 1, 17, 4],
       },
     },
-    // Residential Streets (minor)
     {
       id: 'roads-minor-casing',
       type: 'line',
@@ -442,8 +520,8 @@ export function buildBaseStyle(
       filter: ['==', ['get', 'class'], 'minor'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': c.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.6, 16, 11, 18, 19],
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 16, 10, 18, 18],
       },
     },
     {
@@ -455,11 +533,10 @@ export function buildBaseStyle(
       filter: ['==', ['get', 'class'], 'minor'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-pattern': 'tex-asphalt',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.6, 16, 8.2, 18, 15],
+        'line-color': p.roadMinor,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 16, 7.5, 18, 14],
       },
     },
-    // Secondary & Tertiary Streets
     {
       id: 'roads-secondary-casing',
       type: 'line',
@@ -468,8 +545,8 @@ export function buildBaseStyle(
       filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': c.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.8, 14, 8, 17, 18],
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 14, 7.5, 17, 17],
       },
     },
     {
@@ -480,8 +557,8 @@ export function buildBaseStyle(
       filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-pattern': 'tex-asphalt',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.8, 14, 5.8, 17, 14.5],
+        'line-color': p.roadSecondary,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 14, 5.2, 17, 13.5],
       },
     },
     {
@@ -492,13 +569,12 @@ export function buildBaseStyle(
       minzoom: 14,
       filter: ['==', ['get', 'class'], 'secondary'],
       paint: {
-        'line-color': c.roadCenterline,
+        'line-color': p.roadCenterline,
         'line-width': 1,
         'line-dasharray': [4, 4],
-        'line-opacity': 0.6,
+        'line-opacity': 0.55,
       },
     },
-    // Primary Avenues & Highways
     {
       id: 'roads-primary-casing',
       type: 'line',
@@ -507,8 +583,8 @@ export function buildBaseStyle(
       filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': c.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 14, 11, 17, 23],
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.8, 14, 10, 17, 22],
       },
     },
     {
@@ -519,8 +595,8 @@ export function buildBaseStyle(
       filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-pattern': 'tex-asphalt-primary',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 14, 8.2, 17, 19],
+        'line-color': p.roadPrimary,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.4, 14, 7.5, 17, 18],
       },
     },
     {
@@ -531,12 +607,11 @@ export function buildBaseStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk', 'motorway']]],
       paint: {
-        'line-color': c.roadCenterline,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 0.9, 16, 1.8],
+        'line-color': p.roadCenterline,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 0.8, 16, 1.8],
         'line-opacity': 0.9,
       },
     },
-    // Bridges Parapets
     {
       id: 'roads-bridges-casing',
       type: 'line',
@@ -545,26 +620,37 @@ export function buildBaseStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: {
-        'line-color': c.bridgeCasing,
+        'line-color': p.bridgeCasing,
         'line-width': ['interpolate', ['linear'], ['zoom'], 12, 4, 16, 14],
         'line-gap-width': 2,
       },
     },
-    // Railway with sleeper + steel rail texture
     {
-      id: 'roads-rail-textured',
+      id: 'roads-rail-bed',
       type: 'line',
       source: 'openfreemap',
       'source-layer': 'transportation',
       filter: ['==', ['get', 'class'], 'rail'],
       paint: {
-        'line-pattern': 'tex-rail',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 9],
+        'line-color': p.railBed,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 5.5],
+      },
+    },
+    {
+      id: 'roads-rail-ties',
+      type: 'line',
+      source: 'openfreemap',
+      'source-layer': 'transportation',
+      filter: ['==', ['get', 'class'], 'rail'],
+      paint: {
+        'line-color': p.railDash,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3],
+        'line-dasharray': [2.5, 2.5],
       },
     }
   );
 
-  // Optional district boundaries (hidden by default)
+  // Districts (hidden by default)
   layers.push(
     {
       id: 'abakan-districts-fill',
@@ -590,7 +676,7 @@ export function buildBaseStyle(
     }
   );
 
-  // REAL OpenStreetMap 3D buildings with ARCHITECTURAL FACADE TEXTURES!
+  // Clean architectural fallback 3D buildings (used at citywide zoom or outside Three.js detail sector)
   layers.push({
     id: 'osm-buildings-3d',
     type: 'fill-extrusion',
@@ -599,14 +685,16 @@ export function buildBaseStyle(
     minzoom: 12,
     filter: ['!=', ['get', 'hide_3d'], true],
     paint: {
-      'fill-extrusion-pattern': [
-        'step',
+      'fill-extrusion-color': [
+        'interpolate',
+        ['linear'],
         ['coalesce', ['get', 'render_height'], 10],
-        'tex-building-low',
-        13,
-        'tex-building-mid',
-        28,
-        'tex-building-high',
+        0,
+        p.buildingLow,
+        18,
+        p.buildingMid,
+        36,
+        p.buildingHigh,
       ],
       'fill-extrusion-height': [
         'interpolate',
@@ -627,49 +715,40 @@ export function buildBaseStyle(
         ['coalesce', ['get', 'render_min_height'], 0],
       ],
       'fill-extrusion-vertical-gradient': true,
-      'fill-extrusion-opacity': 0.96,
+      'fill-extrusion-opacity': 0.9,
     },
   });
 
-  // Optional Overpass live-loaded textured buildings
+  // Invisible click-pick layer for Overpass Three.js buildings (height 0.05m so clicks inspect them!)
   layers.push({
-    id: 'abakan-buildings-3d',
-    type: 'fill-extrusion',
+    id: 'abakan-buildings-pick',
+    type: 'fill',
     source: 'abakan-buildings-custom',
     paint: {
-      'fill-extrusion-pattern': [
-        'step',
-        ['get', 'height'],
-        'tex-building-low',
-        13,
-        'tex-building-mid',
-        28,
-        'tex-building-high',
-      ],
-      'fill-extrusion-height': ['get', 'height'],
-      'fill-extrusion-base': ['coalesce', ['get', 'base'], 0],
-      'fill-extrusion-vertical-gradient': true,
-      'fill-extrusion-opacity': 0.96,
+      'fill-color': '#000000',
+      'fill-opacity': 0.01,
     },
   });
 
-  // Street labels
+  // Clean spaced street labels
   layers.push({
     id: 'roads-labels',
     type: 'symbol',
     source: 'openfreemap',
     'source-layer': 'transportation_name',
-    minzoom: 13.3,
+    minzoom: 14.3,
     layout: {
       'symbol-placement': 'line',
+      'symbol-spacing': 380,
+      'text-padding': 10,
       'text-field': ['coalesce', ['get', 'name:ru'], ['get', 'name']],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 10, 17, 13],
-      'text-max-angle': 30,
+      'text-size': 11,
+      'text-max-angle': 25,
     },
     paint: {
-      'text-color': c.roadLabelColor,
-      'text-halo-color': c.textHalo,
-      'text-halo-width': 2,
+      'text-color': p.roadLabelColor,
+      'text-halo-color': p.textHalo,
+      'text-halo-width': 2.2,
     },
   });
 
@@ -688,7 +767,7 @@ export function buildBaseStyle(
     },
     paint: {
       'text-color': ['get', 'color'],
-      'text-halo-color': c.textHalo,
+      'text-halo-color': cHalo(atmosphere, mode),
       'text-halo-width': 2,
     },
   });
@@ -718,8 +797,8 @@ export function buildBaseStyle(
         'text-optional': true,
       },
       paint: {
-        'text-color': c.textColor,
-        'text-halo-color': c.textHalo,
+        'text-color': p.textColor,
+        'text-halo-color': p.textHalo,
         'text-halo-width': 2.2,
       },
     }
@@ -738,15 +817,24 @@ export function buildBaseStyle(
   };
 }
 
-export function applyLayerVisibility(map: maplibregl.Map, vis: LayerVisibility): void {
+function cHalo(atmosphere: AtmosphereMode, mode: MapStyleMode): string {
+  if (mode === 'digital' || atmosphere === 'night') return '#020617';
+  if (atmosphere === 'sunset') return '#0f172a';
+  return '#ffffff';
+}
+
+export function applyLayerVisibility(
+  map: maplibregl.Map,
+  vis: LayerVisibility,
+  hideFallbackBuildings = false
+): void {
   const setVis = (id: string, visible: boolean) => {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
     }
   };
 
-  setVis('abakan-buildings-3d', vis.buildings3D);
-  setVis('osm-buildings-3d', vis.buildings3D);
+  setVis('osm-buildings-3d', vis.buildings3D && !hideFallbackBuildings);
 
   setVis('abakan-districts-fill', vis.districts);
   setVis('abakan-districts-line', vis.districts);
@@ -765,7 +853,8 @@ export function applyLayerVisibility(map: maplibregl.Map, vis: LayerVisibility):
     'roads-primary-fill',
     'roads-primary-centerline',
     'roads-bridges-casing',
-    'roads-rail-textured',
+    'roads-rail-bed',
+    'roads-rail-ties',
   ];
   for (const rid of roadLayerIds) {
     setVis(rid, vis.streets);
@@ -788,25 +877,63 @@ export function applyLayerVisibility(map: maplibregl.Map, vis: LayerVisibility):
   setVis('abakan-landmarks-label', vis.labels);
 }
 
-// Live OpenStreetMap Overpass query for real Abakan building footprints in browser
-export async function fetchLiveOsmBuildings(
-  bounds: maplibregl.LngLatBounds
-): Promise<GeoJSON.FeatureCollection> {
-  const s = Math.max(53.67, bounds.getSouth());
-  const w = Math.max(91.34, bounds.getWest());
-  const n = Math.min(53.78, bounds.getNorth());
-  const e = Math.min(91.54, bounds.getEast());
+function classifyOsmBuilding(tags: Record<string, string>, floors: number): BuildingCategory {
+  const bType = (tags['building'] || '').toLowerCase();
+  const amenity = (tags['amenity'] || '').toLowerCase();
 
-  const latSpan = Math.min(0.03, n - s);
-  const lonSpan = Math.min(0.05, e - w);
-  const cLat = (s + n) / 2;
-  const cLon = (w + e) / 2;
-  const bbox = `${(cLat - latSpan / 2).toFixed(5)},${(cLon - lonSpan / 2).toFixed(5)},${(
-    cLat +
-    latSpan / 2
-  ).toFixed(5)},${(cLon + lonSpan / 2).toFixed(5)}`;
+  if (
+    tags['shop'] ||
+    ['retail', 'commercial', 'supermarket', 'kiosk', 'mall'].includes(bType) ||
+    ['cafe', 'restaurant', 'bank', 'pharmacy', 'marketplace'].includes(amenity)
+  ) {
+    return 'shop';
+  }
 
+  if (
+    ['industrial', 'warehouse', 'hangar', 'garage', 'garages', 'service', 'factory'].includes(bType)
+  ) {
+    return 'industrial';
+  }
+
+  if (
+    ['school', 'university', 'hospital', 'kindergarten', 'public', 'civic', 'government'].includes(
+      bType
+    ) ||
+    ['school', 'university', 'hospital', 'kindergarten', 'theatre', 'museum'].includes(amenity)
+  ) {
+    return 'civic';
+  }
+
+  if (
+    ['house', 'detached', 'semidetached_house', 'bungalow', 'cabin'].includes(bType) ||
+    (bType === 'residential' && floors <= 2) ||
+    (bType === 'yes' && floors <= 2)
+  ) {
+    return 'house';
+  }
+
+  return 'apartment';
+}
+
+export interface ThreeCityFetchResult {
+  buildings: OsmBuildingData[];
+  geojson: GeoJSON.FeatureCollection;
+}
+
+export async function fetchThreeCityBuildings(
+  centerLng: number,
+  centerLat: number,
+  radiusLat = 0.011,
+  radiusLon = 0.018
+): Promise<ThreeCityFetchResult> {
+  const s = Math.max(53.67, centerLat - radiusLat);
+  const w = Math.max(91.34, centerLng - radiusLon);
+  const n = Math.min(53.78, centerLat + radiusLat);
+  const e = Math.min(91.54, centerLng + radiusLon);
+
+  const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
   const query = `[out:json][timeout:20];(way["building"](${bbox}););out body;>;out skel qt;`;
+
   const resp = await fetch('https://overpass-api.de/api/interpreter', {
     method: 'POST',
     body: `data=${encodeURIComponent(query)}`,
@@ -835,7 +962,9 @@ export async function fetchLiveOsmBuildings(
     }
   }
 
+  const buildings: OsmBuildingData[] = [];
   const features: GeoJSON.Feature[] = [];
+
   for (const el of data.elements) {
     if (el.type !== 'way' || !el.nodes || el.nodes.length < 4) continue;
     const coords: [number, number][] = [];
@@ -854,14 +983,52 @@ export async function fetchLiveOsmBuildings(
     const tags = el.tags ?? {};
     const levelsRaw = Number(tags['building:levels'] || 0);
     const heightRaw = Number(String(tags['height'] || '').replace(/[^\d.]/g, ''));
+    const bType = (tags['building'] || '').toLowerCase();
+
+    const defaultFloors =
+      bType === 'apartments'
+        ? 5
+        : ['retail', 'commercial', 'supermarket'].includes(bType) || tags['shop']
+          ? 2
+          : ['house', 'detached', 'garage', 'garages'].includes(bType)
+            ? 1
+            : 3;
+
     const floors =
-      levelsRaw > 0 ? levelsRaw : heightRaw > 0 ? Math.max(1, Math.round(heightRaw / 3.1)) : 3;
+      levelsRaw > 0
+        ? levelsRaw
+        : heightRaw > 0
+          ? Math.max(1, Math.round(heightRaw / 3.1))
+          : defaultFloors;
     const height = heightRaw > 0 ? heightRaw : floors * 3.2;
 
+    const category = classifyOsmBuilding(tags, floors);
     const street = tags['addr:street'] || '';
     const house = tags['addr:housenumber'] || '';
     const addr = street && house ? `${street}, ${house}` : street || undefined;
-    const name = tags['name'] || (addr ? `Здание: ${addr}` : `Здание OSM #${el.id}`);
+    const shopLabel = tags['shop'] ? `Магазин (${tags['shop']})` : undefined;
+    const name =
+      tags['name'] ||
+      (category === 'shop' && addr
+        ? `Магазин · ${addr}`
+        : addr
+          ? `${addr}`
+          : category === 'shop'
+            ? 'Торговое здание / Магазин'
+            : category === 'house'
+              ? 'Жилой дом'
+              : 'Многоквартирный дом');
+
+    buildings.push({
+      id: el.id,
+      coords,
+      height: Math.round(height * 10) / 10,
+      floors,
+      category,
+      name,
+      address: addr,
+      shopType: shopLabel,
+    });
 
     features.push({
       type: 'Feature',
@@ -870,11 +1037,19 @@ export async function fetchLiveOsmBuildings(
         id: `osm-${el.id}`,
         name,
         address: addr,
-        district: 'OpenStreetMap (реальная застройка)',
+        district:
+          category === 'shop'
+            ? shopLabel || 'Торговля и магазины'
+            : category === 'house'
+              ? 'Малоэтажная застройка'
+              : category === 'civic'
+                ? 'Социальный объект'
+                : category === 'industrial'
+                  ? 'Промзона / склад'
+                  : 'Многоквартирный дом',
         height: Math.round(height * 10) / 10,
-        base: 0,
         floors,
-        kind: tags['building'] || 'yes',
+        category,
       },
       geometry: {
         type: 'Polygon',
@@ -884,7 +1059,18 @@ export async function fetchLiveOsmBuildings(
   }
 
   return {
-    type: 'FeatureCollection',
-    features,
+    buildings,
+    geojson: {
+      type: 'FeatureCollection',
+      features,
+    },
   };
+}
+
+export async function fetchLiveOsmBuildings(
+  bounds: maplibregl.LngLatBounds
+): Promise<GeoJSON.FeatureCollection> {
+  const c = bounds.getCenter();
+  const res = await fetchThreeCityBuildings(c.lng, c.lat, 0.013, 0.02);
+  return res.geojson;
 }

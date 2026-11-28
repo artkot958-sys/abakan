@@ -43,6 +43,7 @@ export const App: React.FC = () => {
 
   const [selectedInfo, setSelectedInfo] = useState<SelectedFeatureInfo | null>(null);
   const [customOsmGeoJSON, setCustomOsmGeoJSON] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [threeBuildingsCount, setThreeBuildingsCount] = useState(0);
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmStatus, setOsmStatus] = useState<string | null>(null);
 
@@ -190,9 +191,12 @@ export const App: React.FC = () => {
         ?.shortName ?? null
     : null;
 
-  const buildingsLabel = customOsmGeoJSON
-    ? `Overpass OSM: ${customOsmGeoJSON.features.length} зданий`
-    : 'Реальные 3D-здания OSM';
+  const buildingsLabel =
+    threeBuildingsCount > 0
+      ? `3D-модели: ${threeBuildingsCount} домов и ТЦ`
+      : customOsmGeoJSON
+        ? `OSM: ${customOsmGeoJSON.features.length} зданий`
+        : 'Загрузка 3D-зданий...';
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-slate-950 select-none">
@@ -207,6 +211,7 @@ export const App: React.FC = () => {
           setSelectedInfo(info);
         }}
         onCameraChange={setCameraState}
+        onThreeBuildingsLoaded={setThreeBuildingsCount}
         mapRefOut={mapRef}
       />
 
