@@ -126,22 +126,16 @@ function makeFacadeTexture(
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Base wall color + subtle vertical shading
-  const wallGrad = ctx.createLinearGradient(0, 0, 0, size);
-  wallGrad.addColorStop(0, wallHex);
-  wallGrad.addColorStop(1, wallHex);
-  ctx.fillStyle = wallGrad;
+  ctx.fillStyle = wallHex;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle architectural masonry / plaster micro-grain
-  for (let i = 0; i < 650; i++) {
-    const gx = ((i * 97 + seed * 31) % size);
-    const gy = ((i * 53 + seed * 17) % size);
+  for (let i = 0; i < 600; i++) {
+    const gx = (i * 97 + seed * 31) % size;
+    const gy = (i * 53 + seed * 17) % size;
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.045)';
     ctx.fillRect(gx, gy, 10, 4);
   }
 
-  // Floor panel seams (horizontal + vertical)
   ctx.strokeStyle = panelLineHex;
   ctx.lineWidth = 2;
   const cw = size / cols;
@@ -160,7 +154,6 @@ function makeFacadeTexture(
     ctx.stroke();
   }
 
-  // Detailed recessed glass windows with frames, sills, sky reflection & blinds
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const h = (r * 19 + c * 37 + seed * 11) % 13;
@@ -171,15 +164,12 @@ function makeFacadeTexture(
       const ww = cw * 0.6;
       const wh = rh * 0.58;
 
-      // Recessed window reveal shadow
       ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
       ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
 
-      // Outer frame
       ctx.fillStyle = 'rgba(241, 245, 249, 0.68)';
       ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
 
-      // Glass gradient
       const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
       if (isLit) {
         g.addColorStop(0, litHex);
@@ -192,13 +182,11 @@ function makeFacadeTexture(
       ctx.fillStyle = g;
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Subtle interior curtain/blinds on top part
       if (!isLit && hasCurtain) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
         ctx.fillRect(wx, wy, ww, wh * 0.34);
       }
 
-      // Diagonal glass sky glint
       ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.beginPath();
       ctx.moveTo(wx, wy);
@@ -207,12 +195,10 @@ function makeFacadeTexture(
       ctx.closePath();
       ctx.fill();
 
-      // Mullion divider
       ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
       ctx.fillRect(wx + ww * 0.48, wy, 2.5, wh);
       ctx.fillRect(wx, wy + wh * 0.32, ww, 2);
 
-      // Exterior sill
       ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
       ctx.fillRect(wx - 3, wy + wh + 1, ww + 6, 4);
     }
@@ -292,11 +278,53 @@ function makeRoofTexture(baseHex: string, lineHex: string): THREE.CanvasTexture 
   return tex;
 }
 
+function cleanPolygonRing(raw: [number, number][]): [number, number][] {
+  const dedup: [number, number][] = [];
+  for (const p of raw) {
+    if (dedup.length === 0) {
+      dedup.push(p);
+    } else {
+      const prev = dedup[dedup.length - 1];
+      if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.35) {
+        dedup.push(p);
+      }
+    }
+  }
+  if (dedup.length >= 2) {
+    const first = dedup[0];
+    const last = dedup[dedup.length - 1];
+    if (Math.hypot(last[0] - first[0], last[1] - first[1]) <= 0.35) {
+      dedup.pop();
+    }
+  }
+  if (dedup.length < 3) return [];
+
+  // Strip near-collinear spikes so triangulateShape never produces crooked slivers
+  const clean: [number, number][] = [];
+  const n = dedup.length;
+  for (let i = 0; i < n; i++) {
+    const [px, pz] = dedup[(i - 1 + n) % n];
+    const [cx, cz] = dedup[i];
+    const [nx, nz] = dedup[(i + 1) % n];
+    const v1x = cx - px;
+    const v1z = cz - pz;
+    const v2x = nx - cx;
+    const v2z = nz - cz;
+    const l1 = Math.hypot(v1x, v1z);
+    const l2 = Math.hypot(v2x, v2z);
+    if (l1 < 0.25 || l2 < 0.25) continue;
+    const sinAngle = Math.abs(v1x * v2z - v1z * v2x) / (l1 * l2);
+    if (sinAngle > 0.04) {
+      clean.push([cx, cz]);
+    }
+  }
+  return clean.length >= 3 ? clean : dedup;
+}
+
 export class ThreeCityBuilder {
   private originMerc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
   private scale = this.originMerc.meterInMercatorCoordinateUnits();
 
-  // Colorful residential palettes
   private matAptCream!: THREE.MeshStandardMaterial;
   private matAptCoral!: THREE.MeshStandardMaterial;
   private matAptSky!: THREE.MeshStandardMaterial;
@@ -307,7 +335,6 @@ export class ThreeCityBuilder {
   private matCivicWall!: THREE.MeshStandardMaterial;
   private matIndustrialWall!: THREE.MeshStandardMaterial;
 
-  // Distinct Shop & Hotel materials
   private matShopWall!: THREE.MeshStandardMaterial;
   private matShopfront!: THREE.MeshStandardMaterial;
   private matAwningCoral!: THREE.MeshStandardMaterial;
@@ -317,119 +344,73 @@ export class ThreeCityBuilder {
   private matHotelLobby!: THREE.MeshStandardMaterial;
   private matHotelCrownGold!: THREE.MeshStandardMaterial;
 
-  // Roofs & details
   private matFlatRoof!: THREE.MeshStandardMaterial;
-  private matRoofTerra!: THREE.MeshStandardMaterial;
-  private matRoofEmerald!: THREE.MeshStandardMaterial;
-  private matRoofBlue!: THREE.MeshStandardMaterial;
+  private matGoogleRoofAtlas!: THREE.MeshStandardMaterial;
   private matHvac!: THREE.MeshStandardMaterial;
 
-  private atmosphere: AtmosphereMode = 'day';
-  private googleRoofMats = new Map<string, THREE.MeshStandardMaterial>();
-  private textureLoader = new THREE.TextureLoader();
+  // Single Abakan-wide Google Satellite roof atlas (z=15, covering 91.37..91.52 E, 53.69..53.76 N)
+  private readonly atlasZoom = 15;
+  private readonly atlasMinTx = 24704;
+  private readonly atlasMaxTx = 24717;
+  private readonly atlasMinTy = 10549;
+  private readonly atlasMaxTy = 10559;
+  private atlasTex!: THREE.CanvasTexture;
   private onTextureLoaded?: () => void;
 
   constructor(atmosphere: AtmosphereMode, onTextureLoaded?: () => void) {
-    this.textureLoader.setCrossOrigin('anonymous');
     this.onTextureLoaded = onTextureLoaded;
+    this.initGoogleRoofAtlas();
     this.initMaterials(atmosphere);
   }
 
-  private getGoogleTileMaterial(z: number, tx: number, ty: number): THREE.MeshStandardMaterial {
-    const key = `${z}/${tx}/${ty}`;
-    const existing = this.googleRoofMats.get(key);
-    const tintHex =
-      this.atmosphere === 'night'
-        ? 0x64748b
-        : this.atmosphere === 'sunset'
-          ? 0xffd7ba
-          : 0xffffff;
+  private initGoogleRoofAtlas(): void {
+    const cols = this.atlasMaxTx - this.atlasMinTx + 1;
+    const rows = this.atlasMaxTy - this.atlasMinTy + 1;
+    const tilePx = 128; // 14*128 = 1792 x 11*128 = 1408 (single fast GPU texture!)
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * tilePx;
+    canvas.height = rows * tilePx;
+    const ctx = canvas.getContext('2d')!;
 
-    if (existing) {
-      existing.color.setHex(tintHex);
-      return existing;
-    }
+    // Clean slate-roof base before satellite tiles finish streaming
+    ctx.fillStyle = '#5c6674';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: tintHex,
-      roughness: 0.78,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-    });
-    this.googleRoofMats.set(key, mat);
+    this.atlasTex = new THREE.CanvasTexture(canvas);
+    this.atlasTex.wrapS = THREE.ClampToEdgeWrapping;
+    this.atlasTex.wrapT = THREE.ClampToEdgeWrapping;
+    this.atlasTex.colorSpace = THREE.SRGBColorSpace;
+    this.atlasTex.anisotropy = 8;
 
-    const sub = Math.abs(tx + ty) % 4;
-    const url = `https://mt${sub}.google.com/vt/lyrs=s&hl=ru&x=${tx}&y=${ty}&z=${z}`;
-    this.textureLoader.load(
-      url,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.anisotropy = 8;
-        tex.needsUpdate = true;
-        mat.map = tex;
-        mat.needsUpdate = true;
-        this.onTextureLoaded?.();
-      },
-      undefined,
-      () => {
-        // Fallback to slate roof texture if Google tile fails
-        mat.map = this.matFlatRoof.map;
-        mat.needsUpdate = true;
-      }
-    );
-
-    return mat;
-  }
-
-  private pickGoogleRoofTile(
-    pts: [number, number][]
-  ): { z: number; tx: number; ty: number; n: number } {
-    for (const z of [18, 17, 16, 15]) {
-      const n = 1 << z;
-      let minTx = Infinity;
-      let maxTx = -Infinity;
-      let minTy = Infinity;
-      let maxTy = -Infinity;
-      for (const [px, pz] of pts) {
-        const fx = (this.originMerc.x + px * this.scale) * n;
-        const fy = (this.originMerc.y - pz * this.scale) * n;
-        const txi = Math.floor(fx);
-        const tyi = Math.floor(fy);
-        if (txi < minTx) minTx = txi;
-        if (txi > maxTx) maxTx = txi;
-        if (tyi < minTy) minTy = tyi;
-        if (tyi > maxTy) maxTy = tyi;
-      }
-      if (minTx === maxTx && minTy === maxTy) {
-        return { z, tx: minTx, ty: minTy, n };
+    for (let ty = this.atlasMinTy; ty <= this.atlasMaxTy; ty++) {
+      for (let tx = this.atlasMinTx; tx <= this.atlasMaxTx; tx++) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        const sub = (tx + ty) & 3;
+        img.src = `https://mt${sub}.google.com/vt/lyrs=s&hl=ru&x=${tx}&y=${ty}&z=${this.atlasZoom}`;
+        const dx = (tx - this.atlasMinTx) * tilePx;
+        const dy = (ty - this.atlasMinTy) * tilePx;
+        img.onload = () => {
+          ctx.drawImage(img, dx, dy, tilePx, tilePx);
+          this.atlasTex.needsUpdate = true;
+          this.onTextureLoaded?.();
+        };
       }
     }
-    const z = 14;
-    const n = 1 << z;
-    const fx = (this.originMerc.x + pts[0][0] * this.scale) * n;
-    const fy = (this.originMerc.y - pts[0][1] * this.scale) * n;
-    return { z, tx: Math.floor(fx), ty: Math.floor(fy), n };
   }
 
-  private localToTileUV(
-    px: number,
-    pz: number,
-    tx: number,
-    ty: number,
-    n: number
-  ): [number, number] {
+  private localToAtlasUV(px: number, pz: number): [number, number] {
+    const n = 1 << this.atlasZoom;
     const fx = (this.originMerc.x + px * this.scale) * n;
     const fy = (this.originMerc.y - pz * this.scale) * n;
-    return [Math.max(0, Math.min(1, fx - tx)), Math.max(0, Math.min(1, 1 - (fy - ty)))];
+    const cols = this.atlasMaxTx - this.atlasMinTx + 1;
+    const rows = this.atlasMaxTy - this.atlasMinTy + 1;
+    const u = (fx - this.atlasMinTx) / cols;
+    const v = 1 - (fy - this.atlasMinTy) / rows;
+    return [Math.max(0.001, Math.min(0.999, u)), Math.max(0.001, Math.min(0.999, v))];
   }
 
   initMaterials(atmosphere: AtmosphereMode): void {
-    this.atmosphere = atmosphere;
-    const tintHex =
-      atmosphere === 'night' ? 0x64748b : atmosphere === 'sunset' ? 0xffd7ba : 0xffffff;
-    this.googleRoofMats.forEach((m) => m.color.setHex(tintHex));
     const isNight = atmosphere === 'night';
     const isSunset = atmosphere === 'sunset';
     const litColor = isNight ? '#fbbf24' : isSunset ? '#fdba74' : '#fef08a';
@@ -443,7 +424,6 @@ export class ThreeCityBuilder {
         side: THREE.DoubleSide,
       });
 
-    // 4 Colorful residential apartment styles
     this.matAptCream = makeMat(
       makeFacadeTexture(isNight ? '#423b31' : '#f3e5cf', 'rgba(120,90,60,0.22)', winColor, litColor, 4, 4, 1)
     );
@@ -484,80 +464,62 @@ export class ThreeCityBuilder {
     );
 
     this.matIndustrialWall = makeMat(
-      makeRoofTexture(isNight ? '#28354a' : '#7890a8', 'rgba(30,41,59,0.28)'),
-      0.65,
-      0.3
+      makeFacadeTexture(isNight ? '#28303d' : '#94a3b8', 'rgba(51,65,85,0.35)', '#1e293b', '#fcd34d', 4, 2, 13),
+      0.78,
+      0.25
     );
 
-    // Shops & Malls (warm orange-coral & bright glass storefronts)
     this.matShopWall = makeMat(
-      makeFacadeTexture(isNight ? '#4a2c20' : '#fdba74', 'rgba(154,52,18,0.25)', winColor, '#fef08a', 4, 3, 13),
-      0.55,
-      0.15
+      makeFacadeTexture(isNight ? '#5c2d1f' : '#fed7aa', 'rgba(194,65,12,0.28)', '#1e293b', '#fef08a', 4, 3, 15),
+      0.62,
+      0.12
     );
-    this.matShopfront = new THREE.MeshStandardMaterial({
-      map: makeShopfrontTexture(isNight, '#ea580c'),
-      emissive: new THREE.Color(isNight ? 0xf59e0b : 0x0284c7),
-      emissiveIntensity: isNight ? 0.65 : 0.18,
-      roughness: 0.25,
-      metalness: 0.35,
-      side: THREE.DoubleSide,
-    });
+    this.matShopfront = makeMat(
+      makeShopfrontTexture(isNight, isNight ? '#ea580c' : '#fb923c'),
+      0.3,
+      0.35
+    );
     this.matAwningCoral = new THREE.MeshStandardMaterial({
-      color: 0xf43f5e,
+      color: isNight ? 0xc2410c : 0xf97316,
       roughness: 0.45,
       side: THREE.DoubleSide,
     });
     this.matAwningAmber = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
+      color: isNight ? 0xb45309 : 0xf59e0b,
       roughness: 0.45,
       side: THREE.DoubleSide,
     });
 
-    // Hotels (prestigious royal violet & gold crown!)
     this.matHotelWall = makeMat(
-      makeFacadeTexture(isNight ? '#312054' : '#8b5cf6', 'rgba(76,29,149,0.3)', '#1e1b4b', '#fde047', 4, 4, 17),
-      0.42,
-      0.28
+      makeFacadeTexture(isNight ? '#3b1d5e' : '#a855f7', 'rgba(250,204,21,0.35)', '#1e1b4b', '#fde047', 5, 4, 17),
+      0.38,
+      0.32
     );
-    this.matHotelLobby = new THREE.MeshStandardMaterial({
-      map: makeShopfrontTexture(isNight, '#6d28d9'),
-      emissive: new THREE.Color(0xfbbf24),
-      emissiveIntensity: isNight ? 0.7 : 0.22,
-      roughness: 0.22,
-      metalness: 0.4,
-      side: THREE.DoubleSide,
-    });
+    this.matHotelLobby = makeMat(
+      makeShopfrontTexture(isNight, isNight ? '#7e22ce' : '#9333ea'),
+      0.28,
+      0.4
+    );
     this.matHotelCrownGold = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xb45309,
-      emissiveIntensity: isNight ? 0.75 : 0.25,
-      roughness: 0.25,
-      metalness: 0.8,
+      color: isNight ? 0xeab308 : 0xfacc15,
+      roughness: 0.3,
+      metalness: 0.65,
       side: THREE.DoubleSide,
     });
 
-    // Roofs
     this.matFlatRoof = makeMat(
-      makeRoofTexture(isNight ? '#1e293b' : '#64748b', 'rgba(15,23,42,0.18)'),
-      0.88,
+      makeRoofTexture(isNight ? '#1e293b' : '#64748b', 'rgba(15,23,42,0.22)'),
+      0.86,
       0.06
     );
-    this.matRoofTerra = makeMat(
-      makeRoofTexture(isNight ? '#6e2c22' : '#c2412d', 'rgba(40,15,10,0.25)'),
-      0.7,
-      0.15
-    );
-    this.matRoofEmerald = makeMat(
-      makeRoofTexture(isNight ? '#174237' : '#15803d', 'rgba(10,30,20,0.25)'),
-      0.7,
-      0.15
-    );
-    this.matRoofBlue = makeMat(
-      makeRoofTexture(isNight ? '#1e3a5f' : '#2563eb', 'rgba(10,25,60,0.25)'),
-      0.7,
-      0.18
-    );
+
+    this.matGoogleRoofAtlas = new THREE.MeshStandardMaterial({
+      map: this.atlasTex,
+      color: isNight ? 0x64748b : isSunset ? 0xffd7ba : 0xffffff,
+      roughness: 0.78,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    });
 
     this.matHvac = new THREE.MeshStandardMaterial({
       color: isNight ? 0x475569 : 0xcbd5e1,
@@ -596,24 +558,8 @@ export class ThreeCityBuilder {
     const bufHotelLobby = createEmptyBuffers();
     const bufHotelGold = createEmptyBuffers();
     const bufFlatRoof = createEmptyBuffers();
-    const bufRoofTerra = createEmptyBuffers();
-    const bufRoofEmerald = createEmptyBuffers();
-    const bufRoofBlue = createEmptyBuffers();
+    const bufGoogleRoof = createEmptyBuffers();
     const bufHvac = createEmptyBuffers();
-
-    const googleRoofBuckets = new Map<
-      string,
-      { z: number; tx: number; ty: number; buf: GeomBuffers }
-    >();
-    const getRoofBucket = (z: number, tx: number, ty: number): GeomBuffers => {
-      const key = `${z}/${tx}/${ty}`;
-      let entry = googleRoofBuckets.get(key);
-      if (!entry) {
-        entry = { z, tx, ty, buf: createEmptyBuffers() };
-        googleRoofBuckets.set(key, entry);
-      }
-      return entry.buf;
-    };
 
     const aptBuffers = [bufAptCream, bufAptCoral, bufAptSky, bufAptMint];
 
@@ -621,24 +567,7 @@ export class ThreeCityBuilder {
       if (b.coords.length < 4) continue;
 
       const mapped = b.coords.map(([lng, lat]) => this.toLocalMeters(lng, lat));
-      const rawPts: [number, number][] = [];
-      for (const p of mapped) {
-        if (rawPts.length === 0) {
-          rawPts.push(p);
-        } else {
-          const prev = rawPts[rawPts.length - 1];
-          if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.2) {
-            rawPts.push(p);
-          }
-        }
-      }
-      if (rawPts.length >= 2) {
-        const first = rawPts[0];
-        const last = rawPts[rawPts.length - 1];
-        if (Math.hypot(last[0] - first[0], last[1] - first[1]) <= 0.2) {
-          rawPts.pop();
-        }
-      }
+      const rawPts = cleanPolygonRing(mapped);
       if (rawPts.length < 3) continue;
 
       let area2 = 0;
@@ -647,7 +576,7 @@ export class ThreeCityBuilder {
         const [x2, z2] = rawPts[(i + 1) % rawPts.length];
         area2 += x1 * z2 - x2 * z1;
       }
-      if (Math.abs(area2) < 6) continue;
+      if (Math.abs(area2) < 8) continue;
 
       const pts = area2 < 0 ? [...rawPts].reverse() : rawPts;
 
@@ -689,16 +618,13 @@ export class ThreeCityBuilder {
 
       const h = b.height;
       const yBase = maxElev;
-      const yFloor = minElev - 3.0;
+      const yFloor = minElev - 3.5;
 
-      const roofTile = this.pickGoogleRoofTile(pts);
-      const googleRoofBuf = getRoofBucket(roofTile.z, roofTile.tx, roofTile.ty);
-
-      // Private house with 3D pitched roof draped with real Google Maps satellite roof texture
+      // Private house with pitched roof using Google Maps satellite roof atlas
       if (b.category === 'house' && h <= 10.5 && pts.length <= 12) {
         const wallH = Math.max(3.2, h * 0.72);
         const ridgeH = wallH + 2.4;
-        const [uc, vc] = this.localToTileUV(cx, cz, roofTile.tx, roofTile.ty, roofTile.n);
+        const [uc, vc] = this.localToAtlasUV(cx, cz);
 
         for (let i = 0; i < pts.length; i++) {
           const [ax, az] = pts[i];
@@ -706,7 +632,7 @@ export class ThreeCityBuilder {
           const dx = bx - ax;
           const dz = bz - az;
           const len = Math.hypot(dx, dz);
-          if (len < 0.3) continue;
+          if (len < 0.35) continue;
           const nx = -dz / len;
           const nz = dx / len;
 
@@ -730,17 +656,17 @@ export class ThreeCityBuilder {
             0,
             0,
             len / 11,
-            (wallH + 3.0) / 11
+            (wallH + 3.5) / 11
           );
 
-          const [ua, va] = this.localToTileUV(ax, az, roofTile.tx, roofTile.ty, roofTile.n);
-          const [ub, vb] = this.localToTileUV(bx, bz, roofTile.tx, roofTile.ty, roofTile.n);
+          const [ua, va] = this.localToAtlasUV(ax, az);
+          const [ub, vb] = this.localToAtlasUV(bx, bz);
           const rnx = (wallH - ridgeH) * (bz - az);
           const rny = len * 2.4;
           const rnz = -(wallH - ridgeH) * (bx - ax);
           const rLen = Math.hypot(rnx, rny, rnz) || 1;
           pushTriangle(
-            googleRoofBuf,
+            bufGoogleRoof,
             ax,
             yBase + wallH,
             az,
@@ -791,7 +717,7 @@ export class ThreeCityBuilder {
         const dx = bx - ax;
         const dz = bz - az;
         const len = Math.hypot(dx, dz);
-        if (len < 0.3) continue;
+        if (len < 0.35) continue;
         const nx = -dz / len;
         const nz = dx / len;
 
@@ -885,10 +811,10 @@ export class ThreeCityBuilder {
             yBase + h,
             bz,
             bx,
-            yBase + h + (isHotel ? 1.1 : 0.65),
+            yBase + h + (isHotel ? 1.0 : 0.55),
             bz,
             ax,
-            yBase + h + (isHotel ? 1.1 : 0.65),
+            yBase + h + (isHotel ? 1.0 : 0.55),
             az,
             nx,
             0,
@@ -901,26 +827,28 @@ export class ThreeCityBuilder {
         }
       }
 
-      // Flat Roof cap projected with real Google Maps satellite roof imagery
+      // Roof cap mapped onto the shared Abakan Google Maps satellite atlas
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const tris = THREE.ShapeUtils.triangulateShape(contour, []);
       for (const [i0, i1, i2] of tris) {
         const [x0, z0] = pts[i0];
         const [x1, z1] = pts[i1];
         const [x2, z2] = pts[i2];
-        const [u0, v0] = this.localToTileUV(x0, z0, roofTile.tx, roofTile.ty, roofTile.n);
-        const [u1, v1] = this.localToTileUV(x1, z1, roofTile.tx, roofTile.ty, roofTile.n);
-        const [u2, v2] = this.localToTileUV(x2, z2, roofTile.tx, roofTile.ty, roofTile.n);
+        const triArea = Math.abs((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0));
+        if (triArea < 0.1) continue;
+        const [u0, v0] = this.localToAtlasUV(x0, z0);
+        const [u1, v1] = this.localToAtlasUV(x1, z1);
+        const [u2, v2] = this.localToAtlasUV(x2, z2);
         pushTriangle(
-          googleRoofBuf,
+          bufGoogleRoof,
           x0,
-          yBase + h + 0.05,
+          yBase + h + 0.04,
           z0,
           x1,
-          yBase + h + 0.05,
+          yBase + h + 0.04,
           z1,
           x2,
-          yBase + h + 0.05,
+          yBase + h + 0.04,
           z2,
           0,
           1,
@@ -969,21 +897,10 @@ export class ThreeCityBuilder {
     addMesh(bufHotelLobby, this.matHotelLobby);
     addMesh(bufHotelGold, this.matHotelCrownGold);
     addMesh(bufFlatRoof, this.matFlatRoof);
-    addMesh(bufRoofTerra, this.matRoofTerra);
-    addMesh(bufRoofEmerald, this.matRoofEmerald);
-    addMesh(bufRoofBlue, this.matRoofBlue);
+    addMesh(bufGoogleRoof, this.matGoogleRoofAtlas);
     addMesh(bufHvac, this.matHvac);
 
-    for (const bucket of googleRoofBuckets.values()) {
-      const mat = this.getGoogleTileMaterial(bucket.z, bucket.tx, bucket.ty);
-      addMesh(bucket.buf, mat);
-    }
-
-    const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
-    group.position.set(mc.x, mc.y, mc.z ?? 0);
-    group.scale.set(this.scale, this.scale, this.scale);
-    group.rotation.x = Math.PI / 2;
-
+    // Pure-meter group (64-bit matrix multiplication happens in AbakanThreeLayer.render)
     return group;
   }
 
@@ -1011,7 +928,7 @@ export class ThreeCityBuilder {
           const [px, pz] = this.toLocalMeters(jLng, jLat);
           const py = getAltitude(jLng, jLat);
 
-          addBox(bufTrunks, px, py, pz, 0.55, 3.2, 0.55, 2);
+          addBox(bufTrunks, px, py - 1.5, pz, 0.55, 4.7, 0.55, 2);
           if (idx % 2 === 0) {
             addBox(bufPines, px, py + 2.8, pz, 3.4, 3.2, 3.4, 4);
             addBox(bufPines, px, py + 5.6, pz, 2.2, 2.8, 2.2, 4);
@@ -1053,11 +970,6 @@ export class ThreeCityBuilder {
       m.frustumCulled = false;
       group.add(m);
     }
-
-    const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
-    group.position.set(mc.x, mc.y, mc.z ?? 0);
-    group.scale.set(this.scale, this.scale, this.scale);
-    group.rotation.x = Math.PI / 2;
 
     return group;
   }

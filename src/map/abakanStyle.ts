@@ -1051,15 +1051,15 @@ export function extractBuildingsFromMapSource(map: maplibregl.Map): ThreeCityFet
     cx /= ring.length - 1;
     cz /= ring.length - 1;
 
-    const dedupKey = `${cx.toFixed(5)}:${cz.toFixed(5)}`;
+    const dedupKey = `${Math.round(cx * 8000)}:${Math.round(cz * 8000)}:${Math.round(Number(props['render_height'] ?? 10))}`;
     if (seenKeys.has(dedupKey)) continue;
     seenKeys.add(dedupKey);
 
     const h = Math.max(4, Number(props['render_height'] ?? 10));
     const floors = Math.max(1, Math.round(h / 3.1));
     const spatialHash =
-      Math.abs(Math.round((cx - 91) * 100000)) * 100000 +
-      Math.abs(Math.round((cz - 53) * 100000));
+      Math.abs(Math.round((cx - 91) * 10000)) * 10000 +
+      Math.abs(Math.round((cz - 53) * 10000));
     const id = typeof f.id === 'number' && f.id > 0 ? f.id : spatialHash;
 
     // Match nearest POI within ~32m

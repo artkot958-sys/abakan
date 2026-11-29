@@ -191,6 +191,10 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   private scene = new THREE.Scene();
   private renderer: THREE.WebGLRenderer | null = null;
 
+  private originMerc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
+  private meterScale = this.originMerc.meterInMercatorCoordinateUnits();
+  private lastValidElev = 342;
+
   private landmarksGroup = new THREE.Group();
   private trafficGroup = new THREE.Group();
   private cityRootGroup = new THREE.Group();
@@ -199,7 +203,6 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   private cityBuilder: ThreeCityBuilder | null = null;
   private cachedBuildings: OsmBuildingData[] = [];
   private showBuildings3D = true;
-  private lastBuiltTerrainElev = -9999;
 
   private ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   private sunLight = new THREE.DirectionalLight(0xfff5e4, 1.5);
@@ -237,9 +240,9 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.roofMetalTex = createBrushedMetalTexture('#334155', 'rgba(148,163,184,0.2)');
 
     this.scene.add(this.ambientLight);
-    this.sunLight.position.set(0.45, -0.5, 0.9);
+    this.sunLight.position.set(0.45, 0.9, -0.5);
     this.scene.add(this.sunLight);
-    this.fillLight.position.set(-0.6, 0.4, 0.5);
+    this.fillLight.position.set(-0.6, 0.5, 0.4);
     this.scene.add(this.fillLight);
 
     this.scene.add(this.landmarksGroup);
@@ -293,7 +296,6 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
       this.cityRootGroup.remove(child);
     }
     if (this.cachedBuildings.length === 0) return;
-    this.lastBuiltTerrainElev = this.getGroundAltitude(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
     const built = this.cityBuilder.buildCityGroup(this.cachedBuildings, (lng, lat) =>
       this.getGroundAltitude(lng, lat)
     );
@@ -327,27 +329,27 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     }
     if (mode === 'day') {
       this.ambientLight.color.setHex(0xffffff);
-      this.ambientLight.intensity = 0.95;
+      this.ambientLight.intensity = 1.05;
       this.sunLight.color.setHex(0xfffaf0);
       this.sunLight.intensity = 1.45;
-      this.sunLight.position.set(0.45, -0.5, 0.9);
-      this.fillLight.intensity = 0.5;
+      this.sunLight.position.set(0.45, 0.9, -0.5);
+      this.fillLight.intensity = 0.55;
       this.glowMaterials.forEach((m) => (m.emissiveIntensity = 0.35));
     } else if (mode === 'sunset') {
       this.ambientLight.color.setHex(0xffd4b8);
-      this.ambientLight.intensity = 0.78;
+      this.ambientLight.intensity = 0.85;
       this.sunLight.color.setHex(0xff8c42);
       this.sunLight.intensity = 1.8;
-      this.sunLight.position.set(-0.85, -0.35, 0.4);
+      this.sunLight.position.set(-0.85, 0.5, -0.35);
       this.fillLight.color.setHex(0x818cf8);
       this.fillLight.intensity = 0.65;
       this.glowMaterials.forEach((m) => (m.emissiveIntensity = 1.0));
     } else {
       this.ambientLight.color.setHex(0x60a5fa);
-      this.ambientLight.intensity = 0.5;
+      this.ambientLight.intensity = 0.55;
       this.sunLight.color.setHex(0x93c5fd);
-      this.sunLight.intensity = 0.8;
-      this.sunLight.position.set(0.2, 0.5, 0.8);
+      this.sunLight.intensity = 0.85;
+      this.sunLight.position.set(0.2, 0.85, 0.5);
       this.fillLight.color.setHex(0x38bdf8);
       this.fillLight.intensity = 0.85;
       this.glowMaterials.forEach((m) => (m.emissiveIntensity = 1.85));
@@ -359,7 +361,19 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     const terrain = this.map.getTerrain();
     if (!terrain) return 0;
     const elev = this.map.queryTerrainElevation([lng, lat]);
-    return elev ?? 0;
+    if (elev !== null && elev > 10) {
+      this.lastValidElev = elev;
+      return elev;
+    }
+    return this.lastValidElev;
+  }
+
+  private toLocalMeters(lng: number, lat: number): [number, number] {
+    const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+    return [
+      (mc.x - this.originMerc.x) / this.meterScale,
+      -(mc.y - this.originMerc.y) / this.meterScale,
+    ];
   }
 
   private placeAtLngLat(
@@ -369,11 +383,10 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     altitudeMeters = 0,
     scaleMultiplier = 1
   ): void {
-    const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], altitudeMeters);
-    const scale = mc.meterInMercatorCoordinateUnits() * scaleMultiplier;
-    obj.position.set(mc.x, mc.y, mc.z ?? 0);
-    obj.scale.set(scale, scale, scale);
-    obj.rotation.x = Math.PI / 2;
+    const [lx, lz] = this.toLocalMeters(lng, lat);
+    obj.position.set(lx, altitudeMeters, lz);
+    obj.scale.set(scaleMultiplier, scaleMultiplier, scaleMultiplier);
+    obj.rotation.x = 0;
   }
 
   private createGlowMaterial(color: number, emissive: number): THREE.MeshStandardMaterial {
@@ -797,7 +810,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
       'Трасса Р-257 «Енисей» (Коммунальный мост)',
     ];
 
-    const pulseGeo = new THREE.SphereGeometry(0.00000075, 8, 8);
+    const pulseGeo = new THREE.SphereGeometry(4.5, 8, 8);
     const colors = [0x38bdf8, 0xfbbf24, 0x34d399, 0xf472b6];
 
     let idx = 0;
@@ -809,8 +822,8 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
       const coords = feature.geometry.coordinates as [number, number][];
       const mercPoints = coords.map(([lng, lat]) => {
         const alt = this.getGroundAltitude(lng, lat) + 5;
-        const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], alt);
-        return new THREE.Vector3(mc.x, mc.y, mc.z ?? 0);
+        const [lx, lz] = this.toLocalMeters(lng, lat);
+        return new THREE.Vector3(lx, alt, lz);
       });
 
       for (let i = 0; i < 4; i++) {
@@ -818,6 +831,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
           color: colors[(idx + i) % colors.length],
         });
         const mesh = new THREE.Mesh(pulseGeo, mat);
+        mesh.frustumCulled = false;
         this.trafficGroup.add(mesh);
         this.trafficItems.push({
           points: i % 2 === 0 ? mercPoints : [...mercPoints].reverse(),
@@ -832,23 +846,10 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   }
 
   private updateTerrainSnapAndAnimations(dt: number, elapsed: number): void {
-    // Auto-snap city buildings & trees when DEM terrain finishes loading or shifts
-    if (this.cachedBuildings.length > 0 && this.map?.getTerrain()) {
-      const curElev = this.getGroundAltitude(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
-      if (Math.abs(curElev - this.lastBuiltTerrainElev) > 4 && curElev > 0) {
-        this.rebuildCityBuildings();
-        this.rebuildTrees();
-      }
-    }
-
-    // Snap landmarks onto live DEM terrain elevation when terrain tiles load
+    // Snap landmarks smoothly onto live DEM terrain elevation
     for (const item of this.placedLandmarks) {
       const groundAlt = this.getGroundAltitude(item.lm.coordinates[0], item.lm.coordinates[1]);
-      const mc = maplibregl.MercatorCoordinate.fromLngLat(
-        item.lm.coordinates,
-        groundAlt + item.extraOffsetAlt
-      );
-      item.group.position.z = mc.z ?? 0;
+      item.group.position.y = groundAlt + item.extraOffsetAlt;
     }
 
     if (this.ferrisWheel) {
@@ -880,14 +881,12 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
         const localT = segFloat - segIdx;
         item.mesh.position.lerpVectors(pts[segIdx], pts[segIdx + 1], localT);
 
-        // Snap traffic Z onto terrain
+        // Snap traffic Y (height) onto terrain
         const cA = item.coords[segIdx];
         const cB = item.coords[segIdx + 1];
         const lng = cA[0] + (cB[0] - cA[0]) * localT;
         const lat = cA[1] + (cB[1] - cA[1]) * localT;
-        const alt = this.getGroundAltitude(lng, lat) + 6;
-        const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], alt);
-        item.mesh.position.z = mc.z ?? 0;
+        item.mesh.position.y = this.getGroundAltitude(lng, lat) + 6;
       }
     }
   }
@@ -899,11 +898,22 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     const elapsed = this.clock.elapsedTime;
     this.updateTerrainSnapAndAnimations(dt, elapsed);
 
-    const matrix = new THREE.Matrix4().fromArray(
-      args.defaultProjectionData.mainMatrix as unknown as number[]
-    );
-    this.camera.projectionMatrix.copy(matrix);
-    this.camera.projectionMatrixInverse.copy(matrix).invert();
+    // Multiply 64-bit MapLibre mainMatrix * 64-bit local-meters-to-Mercator matrix BEFORE Float32!
+    // Prevents building jitter/vanishing from 0.754 + 4e-8 float32 precision loss.
+    const m = args.defaultProjectionData.mainMatrix as unknown as ArrayLike<number>;
+    const tx = this.originMerc.x;
+    const ty = this.originMerc.y;
+    const s = this.meterScale;
+    const p = new Array<number>(16);
+    for (let r = 0; r < 4; r++) {
+      p[r] = m[r] * s;
+      p[4 + r] = m[8 + r] * s;
+      p[8 + r] = -m[4 + r] * s;
+      p[12 + r] = m[r] * tx + m[4 + r] * ty + m[12 + r];
+    }
+
+    this.camera.projectionMatrix.fromArray(p);
+    this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
 
     this.renderer.resetState();
     this.renderer.render(this.scene, this.camera);

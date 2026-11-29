@@ -145,15 +145,16 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       onThreeLoadedRef.current?.(list.length);
     };
 
-    const extractInstantVectorBuildings = () => {
+    const extractInstantVectorBuildings = (forceSync = false) => {
       if (!map.isStyleLoaded() || map.getZoom() < 13.5) return;
       const res = extractBuildingsFromMapSource(map);
       if (res.buildings.length === 0) return;
-      let changed = false;
+      const hadZero = buildingsCacheRef.current.size === 0;
+      let added = 0;
       for (const b of res.buildings) {
         if (!buildingsCacheRef.current.has(b.id)) {
           buildingsCacheRef.current.set(b.id, b);
-          changed = true;
+          added++;
         }
       }
       for (const f of res.geojson.features) {
@@ -161,7 +162,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
           geoFeaturesCacheRef.current.set(f.id, f);
         }
       }
-      if (changed) {
+      if (forceSync || hadZero || added >= 25) {
         syncBuiltBuildings();
       }
     };
@@ -178,24 +179,24 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       try {
         const result = await fetchThreeCityBuildings(lng, lat, 0.011, 0.017);
         fetchedCentersRef.current.push([lng, lat]);
-        if (!osmEnrichedRef.current) {
-          // Clear quick vector placeholders on first successful full OSM load so tags/categories are exact
-          osmEnrichedRef.current = true;
-          buildingsCacheRef.current.clear();
-          geoFeaturesCacheRef.current.clear();
-        }
-        for (const b of result.buildings) {
-          buildingsCacheRef.current.set(b.id, b);
-        }
-        for (const f of result.geojson.features) {
-          if (typeof f.id === 'number') {
-            geoFeaturesCacheRef.current.set(f.id, f);
+        if (result.buildings.length >= 40) {
+          if (!osmEnrichedRef.current) {
+            osmEnrichedRef.current = true;
+            buildingsCacheRef.current.clear();
+            geoFeaturesCacheRef.current.clear();
           }
+          for (const b of result.buildings) {
+            buildingsCacheRef.current.set(b.id, b);
+          }
+          for (const f of result.geojson.features) {
+            if (typeof f.id === 'number') {
+              geoFeaturesCacheRef.current.set(f.id, f);
+            }
+          }
+          syncBuiltBuildings();
         }
-        syncBuiltBuildings();
       } catch {
-        // Vector-tile Three.js buildings remain active seamlessly!
-        extractInstantVectorBuildings();
+        extractInstantVectorBuildings(buildingsCacheRef.current.size === 0);
       } finally {
         isFetchingRef.current = false;
       }
@@ -225,13 +226,13 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
 
     map.on('load', () => {
       emitCamera();
-      extractInstantVectorBuildings();
+      extractInstantVectorBuildings(true);
       void loadSectorBuildings(ABAKAN_CENTER[0], ABAKAN_CENTER[1]);
     });
 
     map.on('idle', () => {
       if (buildingsCacheRef.current.size < 5000) {
-        extractInstantVectorBuildings();
+        extractInstantVectorBuildings(buildingsCacheRef.current.size < 50);
       }
     });
 
@@ -249,8 +250,8 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     });
 
     map.on('sourcedata', (e) => {
-      if (e.sourceId === 'openfreemap' && e.isSourceLoaded && buildingsCacheRef.current.size < 800) {
-        extractInstantVectorBuildings();
+      if (e.sourceId === 'openfreemap' && e.isSourceLoaded && buildingsCacheRef.current.size < 50) {
+        extractInstantVectorBuildings(true);
       }
       if (
         !terrainRebuiltRef.current &&
