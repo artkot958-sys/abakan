@@ -1,4 +1,4 @@
-export type MapStyleMode = 'digital' | 'osm3d' | 'satellite';
+export type MapStyleMode = 'google3d' | 'osm3d' | 'digital' | 'satellite';
 export type AtmosphereMode = 'day' | 'sunset' | 'night';
 
 export type LandmarkCategory =

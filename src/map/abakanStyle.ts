@@ -152,21 +152,21 @@ function getPalette(atmosphere: AtmosphereMode, mode: MapStyleMode) {
     };
   }
 
-  if (mode === 'satellite') {
+  if (mode === 'satellite' || mode === 'google3d') {
     return {
       bg: '#101820',
       residentialLand: 'transparent',
-      industrialLand: 'transparent',
+      industrialLand: 'rgba(51,65,85,0.22)',
       park: 'rgba(16,185,129,0.12)',
       parkOutline: '#10b981',
       water: 'rgba(14,165,233,0.2)',
       waterOutline: '#38bdf8',
-      roadCasing: '#0f172a',
-      roadMinor: '#334155',
-      roadSecondary: '#475569',
-      roadPrimary: '#334155',
+      roadCasing: mode === 'google3d' ? '#1e293b' : '#0f172a',
+      roadMinor: mode === 'google3d' ? 'rgba(51,65,85,0.65)' : '#334155',
+      roadSecondary: mode === 'google3d' ? 'rgba(71,85,105,0.72)' : '#475569',
+      roadPrimary: mode === 'google3d' ? '#334155' : '#334155',
       roadCenterline: '#fbbf24',
-      pathColor: '#94a3b8',
+      pathColor: '#cbd5e1',
       railBed: '#1e293b',
       railDash: '#f43f5e',
       bridgeCasing: '#e2e8f0',
@@ -182,16 +182,16 @@ function getPalette(atmosphere: AtmosphereMode, mode: MapStyleMode) {
 
   if (atmosphere === 'day') {
     return {
-      bg: '#e5e9ef',
-      residentialLand: '#dce2ea',
-      industrialLand: '#d1d9e4',
-      park: '#c6e5cf',
-      parkOutline: '#86c99b',
-      water: '#7dc4f8',
+      bg: '#dce4d8',
+      residentialLand: '#e5e7eb',
+      industrialLand: '#d1d5db',
+      park: '#b4dfb9',
+      parkOutline: '#74bd87',
+      water: '#75bdf4',
       waterOutline: '#3b9be3',
-      roadCasing: '#b4c0cf',
-      roadMinor: '#ffffff',
-      roadSecondary: '#f8fafc',
+      roadCasing: '#94a3b8',
+      roadMinor: '#f8fafc',
+      roadSecondary: '#f1f5f9',
       roadPrimary: '#475569',
       roadCenterline: '#fbbf24',
       pathColor: '#cbd5e1',
@@ -297,6 +297,19 @@ export function buildBaseStyle(
       tileSize: 256,
       attribution: 'Esri World Imagery',
     };
+  } else if (mode === 'google3d') {
+    sources['google-satellite'] = {
+      type: 'raster',
+      tiles: [
+        'https://mt0.google.com/vt/lyrs=s&hl=ru&x={x}&y={y}&z={z}',
+        'https://mt1.google.com/vt/lyrs=s&hl=ru&x={x}&y={y}&z={z}',
+        'https://mt2.google.com/vt/lyrs=s&hl=ru&x={x}&y={y}&z={z}',
+        'https://mt3.google.com/vt/lyrs=s&hl=ru&x={x}&y={y}&z={z}',
+      ],
+      tileSize: 256,
+      maxzoom: 20,
+      attribution: '© Google Maps',
+    };
   }
 
   const layers: maplibregl.LayerSpecification[] = [
@@ -315,6 +328,17 @@ export function buildBaseStyle(
       paint: {
         'raster-opacity': atmosphere === 'night' ? 0.55 : atmosphere === 'sunset' ? 0.85 : 0.96,
         'raster-saturation': atmosphere === 'night' ? -0.35 : 0.05,
+      },
+    });
+  } else if (mode === 'google3d') {
+    layers.push({
+      id: 'google-satellite-tiles',
+      type: 'raster',
+      source: 'google-satellite',
+      paint: {
+        'raster-opacity': atmosphere === 'night' ? 0.52 : atmosphere === 'sunset' ? 0.88 : 0.98,
+        'raster-saturation': atmosphere === 'night' ? -0.3 : 0.12,
+        'raster-contrast': 0.08,
       },
     });
   } else {
@@ -379,14 +403,14 @@ export function buildBaseStyle(
     type: 'hillshade',
     source: 'terrain-dem',
     paint: {
-      'hillshade-exaggeration': mode === 'satellite' ? 0.4 : 0.25,
+      'hillshade-exaggeration': mode === 'satellite' || mode === 'google3d' ? 0.35 : 0.25,
       'hillshade-shadow-color': '#0f172a',
       'hillshade-highlight-color': atmosphere === 'sunset' ? '#fdba74' : '#ffffff',
       'hillshade-accent-color': '#64748b',
     },
   });
 
-  if (mode !== 'satellite') {
+  if (mode !== 'satellite' && mode !== 'google3d') {
     layers.push(
       {
         id: 'water-polygons',

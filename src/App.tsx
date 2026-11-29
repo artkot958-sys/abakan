@@ -6,6 +6,7 @@ import { FirstPersonHUD } from './components/FirstPersonHUD';
 import { InspectorCard } from './components/InspectorCard';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { YandexPanoramaPanel } from './components/YandexPanoramaPanel';
 import { ABAKAN_CENTER, ABAKAN_LANDMARKS } from './data/abakanGeo';
 import { fetchLiveOsmBuildings } from './map/abakanStyle';
 import type {
@@ -32,8 +33,8 @@ const TOUR_STOP_IDS = [
 export const App: React.FC = () => {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
-  // Default to crafted architectural 3D vector map + real OSM buildings + custom roads
-  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('osm3d');
+  // Default to Google Maps satellite ground textures + colorful Three.js 3D models
+  const [mapStyleMode, setMapStyleMode] = useState<MapStyleMode>('google3d');
   const [atmosphere, setAtmosphere] = useState<AtmosphereMode>('day');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
@@ -42,6 +43,8 @@ export const App: React.FC = () => {
   const [isTourActive, setIsTourActive] = useState(false);
   const [firstPersonMode, setFirstPersonMode] = useState(false);
   const [firstPersonFast, setFirstPersonFast] = useState(false);
+  const [panoramaOpen, setPanoramaOpen] = useState(false);
+  const [panoramaLabel, setPanoramaLabel] = useState<string | undefined>(undefined);
   const [holdWalkAction, setHoldWalkAction] = useState<
     'forward' | 'backward' | 'left' | 'right' | 'turnLeft' | 'turnRight' | null
   >(null);
@@ -283,6 +286,11 @@ export const App: React.FC = () => {
         }}
         firstPersonMode={firstPersonMode}
         onToggleFirstPerson={handleToggleFirstPerson}
+        panoramaOpen={panoramaOpen}
+        onTogglePanorama={() => {
+          setPanoramaLabel(undefined);
+          setPanoramaOpen((v) => !v);
+        }}
         tourStepLabel={currentTourLandmark}
       />
 
@@ -320,20 +328,36 @@ export const App: React.FC = () => {
             duration: 1400,
           });
         }}
+        onOpenPanorama={(coords, title) => {
+          mapRef.current?.flyTo({
+            center: coords,
+            zoom: 18.2,
+            pitch: 70,
+            duration: 1000,
+          });
+          setPanoramaLabel(title);
+          setPanoramaOpen(true);
+        }}
       />
 
       {firstPersonMode && (
         <FirstPersonHUD
           bearing={cameraState.bearing}
           isFast={firstPersonFast}
+          panoramaOpen={panoramaOpen}
+          onTogglePanorama={() => {
+            setPanoramaLabel('Улица');
+            setPanoramaOpen((v) => !v);
+          }}
           onToggleFast={() => setFirstPersonFast((v) => !v)}
           onStep={handleFirstPersonStep}
           onHoldAction={setHoldWalkAction}
-          onTeleport={(coords, bearing) => {
+          onTeleport={(coords, bearing, label) => {
+            setPanoramaLabel(label);
             mapRef.current?.flyTo({
               center: coords,
-              zoom: 19.1,
-              pitch: 82,
+              zoom: 19.6,
+              pitch: 84,
               bearing,
               duration: 1200,
               essential: true,
@@ -343,6 +367,16 @@ export const App: React.FC = () => {
             setFirstPersonMode(false);
             mapRef.current?.flyTo({ zoom: 15.8, pitch: 60, duration: 850 });
           }}
+        />
+      )}
+
+      {panoramaOpen && (
+        <YandexPanoramaPanel
+          lng={cameraState.lng}
+          lat={cameraState.lat}
+          bearing={cameraState.bearing}
+          label={panoramaLabel}
+          onClose={() => setPanoramaOpen(false)}
         />
       )}
 

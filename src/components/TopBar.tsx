@@ -1,9 +1,11 @@
 import React from 'react';
 import {
+  Camera,
   Compass,
   Footprints,
   Globe2,
   Layers,
+  Map as MapIcon,
   Moon,
   Orbit,
   Pause,
@@ -25,6 +27,8 @@ interface TopBarProps {
   onToggleOrbit: () => void;
   firstPersonMode: boolean;
   onToggleFirstPerson: () => void;
+  panoramaOpen: boolean;
+  onTogglePanorama: () => void;
   tourStepLabel: string | null;
 }
 
@@ -39,6 +43,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleOrbit,
   firstPersonMode,
   onToggleFirstPerson,
+  panoramaOpen,
+  onTogglePanorama,
   tourStepLabel,
 }) => {
   return (
@@ -75,6 +81,18 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="pointer-events-auto flex flex-wrap items-center gap-2">
         {/* Map Mode Switcher */}
         <div className="flex items-center rounded-xl border border-slate-700/60 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl">
+          <button
+            onClick={() => onChangeMapStyle('google3d')}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+              mapStyleMode === 'google3d'
+                ? 'bg-sky-500 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-800/80'
+            }`}
+            title="Текстуры Google Карт на 3D-рельефе + цветные 3D-здания и дороги"
+          >
+            <MapIcon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Google 3D</span>
+          </button>
           <button
             onClick={() => onChangeMapStyle('osm3d')}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
@@ -153,7 +171,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        {/* First-person, Orbit & Tour buttons */}
+        {/* First-person, Panorama, Orbit & Tour buttons */}
         <div className="flex items-center gap-1.5">
           <button
             onClick={onToggleFirstPerson}
@@ -166,6 +184,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Footprints className="h-3.5 w-3.5" />
             <span>От 1-го лица</span>
+          </button>
+
+          <button
+            onClick={onTogglePanorama}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl transition ${
+              panoramaOpen
+                ? 'border-amber-400/70 bg-amber-500 text-slate-950'
+                : 'border-amber-500/40 bg-slate-950/85 text-amber-300 hover:bg-amber-500/20'
+            }`}
+            title="Уличная панорама Яндекс Карт в текущей точке"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Панорама</span>
           </button>
 
           <button

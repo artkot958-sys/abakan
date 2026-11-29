@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Camera,
   Footprints,
   LogOut,
   MapPin,
@@ -15,6 +16,8 @@ import {
 interface FirstPersonHUDProps {
   bearing: number;
   isFast: boolean;
+  panoramaOpen: boolean;
+  onTogglePanorama: () => void;
   onToggleFast: () => void;
   onStep: (forward: number, strafe: number, turnDeg: number) => void;
   onHoldAction: (
@@ -42,6 +45,8 @@ function getCompassCardinal(deg: number): string {
 export const FirstPersonHUD: React.FC<FirstPersonHUDProps> = ({
   bearing,
   isFast,
+  panoramaOpen,
+  onTogglePanorama,
   onToggleFast,
   onStep,
   onHoldAction,
@@ -72,6 +77,17 @@ export const FirstPersonHUD: React.FC<FirstPersonHUDProps> = ({
           <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-sky-300">
             {getCompassCardinal(bearing)} ({Math.round(((bearing % 360) + 360) % 360)}°)
           </span>
+          <button
+            onClick={onTogglePanorama}
+            className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
+              panoramaOpen
+                ? 'bg-amber-400 text-slate-950'
+                : 'bg-amber-500/90 text-slate-950 hover:bg-amber-400'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span>Панорама Яндекса</span>
+          </button>
           <button
             onClick={onExit}
             className="flex items-center gap-1 rounded-xl bg-rose-500/90 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-rose-400"

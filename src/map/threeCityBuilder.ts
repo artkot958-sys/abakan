@@ -448,7 +448,25 @@ export class ThreeCityBuilder {
     for (const b of buildings) {
       if (b.coords.length < 4) continue;
 
-      const rawPts = b.coords.slice(0, -1).map(([lng, lat]) => this.toLocalMeters(lng, lat));
+      const mapped = b.coords.map(([lng, lat]) => this.toLocalMeters(lng, lat));
+      const rawPts: [number, number][] = [];
+      for (const p of mapped) {
+        if (rawPts.length === 0) {
+          rawPts.push(p);
+        } else {
+          const prev = rawPts[rawPts.length - 1];
+          if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.2) {
+            rawPts.push(p);
+          }
+        }
+      }
+      if (rawPts.length >= 2) {
+        const first = rawPts[0];
+        const last = rawPts[rawPts.length - 1];
+        if (Math.hypot(last[0] - first[0], last[1] - first[1]) <= 0.2) {
+          rawPts.pop();
+        }
+      }
       if (rawPts.length < 3) continue;
 
       let area2 = 0;
@@ -489,6 +507,7 @@ export class ThreeCityBuilder {
 
       const h = b.height;
       const yBase = getAltitude(avgLng, avgLat);
+      const yFloor = yBase - 2.0;
 
       // Private house with colorful 3D pitched roof
       if (b.category === 'house' && h <= 10.5 && pts.length <= 12) {
@@ -509,10 +528,10 @@ export class ThreeCityBuilder {
           pushQuad(
             bufHouse,
             ax,
-            yBase,
+            yFloor,
             az,
             bx,
-            yBase,
+            yFloor,
             bz,
             bx,
             yBase + wallH,
@@ -526,7 +545,7 @@ export class ThreeCityBuilder {
             0,
             0,
             len / 9,
-            wallH / 9
+            (wallH + 2.0) / 9
           );
 
           const rnx = (wallH - ridgeH) * (bz - az);
@@ -593,10 +612,10 @@ export class ThreeCityBuilder {
           pushQuad(
             groundBuf,
             ax,
-            yBase,
+            yFloor,
             az,
             bx,
-            yBase,
+            yFloor,
             bz,
             bx,
             yBase + shopH,
@@ -642,7 +661,7 @@ export class ThreeCityBuilder {
         }
 
         if (h > shopH + 0.3) {
-          const wallLow = yBase + shopH;
+          const wallLow = hasGroundRetail ? yBase + shopH : yFloor;
           const wallTop = yBase + h;
           const wallSpan = wallTop - wallLow;
           pushQuad(

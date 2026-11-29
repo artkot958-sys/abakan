@@ -1,14 +1,20 @@
 import React from 'react';
-import { Building2, Calendar, Layers, MapPin, Navigation, Sparkles, X } from 'lucide-react';
+import { Building2, Calendar, Camera, Layers, MapPin, Navigation, Sparkles, X } from 'lucide-react';
 import type { SelectedFeatureInfo } from '../types/abakan';
 
 interface InspectorCardProps {
   info: SelectedFeatureInfo | null;
   onClose: () => void;
   onFlyCloser: (coords: [number, number]) => void;
+  onOpenPanorama?: (coords: [number, number], title: string) => void;
 }
 
-export const InspectorCard: React.FC<InspectorCardProps> = ({ info, onClose, onFlyCloser }) => {
+export const InspectorCard: React.FC<InspectorCardProps> = ({
+  info,
+  onClose,
+  onFlyCloser,
+  onOpenPanorama,
+}) => {
   if (!info) return null;
 
   return (
@@ -81,17 +87,29 @@ export const InspectorCard: React.FC<InspectorCardProps> = ({ info, onClose, onF
           </ul>
         )}
 
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center justify-between gap-1.5 pt-1">
           <span className="font-mono text-[10px] text-slate-500">
             {info.coordinates[1].toFixed(5)}° N, {info.coordinates[0].toFixed(5)}° E
           </span>
-          <button
-            onClick={() => onFlyCloser(info.coordinates)}
-            className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
-          >
-            <Navigation className="h-3.5 w-3.5" />
-            <span>Приблизить</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onOpenPanorama && (
+              <button
+                onClick={() => onOpenPanorama(info.coordinates, info.title)}
+                className="flex items-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-400"
+                title="Открыть панораму Яндекс Карт у этого объекта"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Панорама</span>
+              </button>
+            )}
+            <button
+              onClick={() => onFlyCloser(info.coordinates)}
+              className="flex items-center gap-1 rounded-xl bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
+            >
+              <Navigation className="h-3.5 w-3.5" />
+              <span>Приблизить</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

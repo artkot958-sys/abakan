@@ -112,7 +112,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
       bearing: -20,
       maxPitch: 85,
       minZoom: 11.2,
-      maxZoom: 19.8,
+      maxZoom: 20.5,
       canvasContextAttributes: { antialias: true },
     });
 
@@ -466,10 +466,10 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     map.dragPan.disable();
     const curZoom = map.getZoom();
     const curPitch = map.getPitch();
-    if (curPitch < 74 || curZoom < 18.2) {
+    if (curPitch < 78 || curZoom < 19.2) {
       map.flyTo({
-        zoom: Math.max(curZoom, 19.05),
-        pitch: 82,
+        zoom: Math.max(curZoom, 19.6),
+        pitch: 84,
         duration: 950,
         essential: true,
       });
