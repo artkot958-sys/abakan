@@ -10,9 +10,11 @@ import {
   buildBaseStyle,
   EMPTY_GEOJSON,
   extractBuildingsFromMapSource,
+  fetchOsmMicroProps,
   fetchThreeCityBuildings,
 } from '../map/abakanStyle';
 import type { OsmBuildingData } from '../map/threeCityBuilder';
+import type { StreetPropItem } from '../map/threePropsBuilder';
 import { AbakanThreeLayer } from '../map/threeLayer';
 import type {
   AtmosphereMode,
@@ -65,6 +67,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
 
   const buildingsCacheRef = useRef<Map<number, OsmBuildingData>>(new Map());
   const geoFeaturesCacheRef = useRef<Map<number, GeoJSON.Feature>>(new Map());
+  const osmPropsCacheRef = useRef<Map<string, StreetPropItem>>(new Map());
   const fetchedCentersRef = useRef<Array<[number, number]>>([]);
   const isFetchingRef = useRef(false);
   const terrainRebuiltRef = useRef(false);
@@ -132,6 +135,7 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
     const syncBuiltBuildings = () => {
       const list = Array.from(buildingsCacheRef.current.values());
       threeLayer.setCityBuildings(list);
+      threeLayer.rebuildTrees();
       const src = map.getSource('abakan-buildings-custom') as maplibregl.GeoJSONSource | undefined;
       if (src) {
         src.setData(
@@ -177,8 +181,19 @@ export const AbakanMap: React.FC<AbakanMapProps> = ({
 
       isFetchingRef.current = true;
       try {
-        const result = await fetchThreeCityBuildings(lng, lat, 0.011, 0.017);
+        const [result, microProps] = await Promise.all([
+          fetchThreeCityBuildings(lng, lat, 0.011, 0.017),
+          fetchOsmMicroProps(lng, lat, 0.011, 0.017).catch(() => [] as StreetPropItem[]),
+        ]);
         fetchedCentersRef.current.push([lng, lat]);
+        if (microProps.length > 0) {
+          for (const mp of microProps) {
+            osmPropsCacheRef.current.set(mp.id, mp);
+          }
+          threeLayer.setStreetProps(Array.from(osmPropsCacheRef.current.values()));
+        } else {
+          threeLayer.rebuildTrees();
+        }
         if (result.buildings.length >= 40) {
           if (!osmEnrichedRef.current) {
             osmEnrichedRef.current = true;

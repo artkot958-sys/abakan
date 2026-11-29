@@ -1,6 +1,7 @@
 import type maplibregl from 'maplibre-gl';
 import { ABAKAN_DISTRICTS, ABAKAN_LANDMARKS } from '../data/abakanGeo';
 import type { BuildingCategory, OsmBuildingData } from './threeCityBuilder';
+import type { StreetPropItem } from './threePropsBuilder';
 import type { AtmosphereMode, LayerVisibility, MapStyleMode } from '../types/abakan';
 
 export const EMPTY_GEOJSON: GeoJSON.FeatureCollection = {
@@ -1327,4 +1328,124 @@ export async function fetchLiveOsmBuildings(
   const c = bounds.getCenter();
   const res = await fetchThreeCityBuildings(c.lng, c.lat, 0.013, 0.02);
   return res.geojson;
+}
+
+export async function fetchOsmMicroProps(
+  centerLng: number,
+  centerLat: number,
+  radiusLat = 0.012,
+  radiusLon = 0.018
+): Promise<StreetPropItem[]> {
+  const s = Math.max(53.67, centerLat - radiusLat);
+  const w = Math.max(91.34, centerLng - radiusLon);
+  const n = Math.min(53.78, centerLat + radiusLat);
+  const e = Math.min(91.54, centerLng + radiusLon);
+  const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
+
+  const query = `[out:json][timeout:10];(node["natural"="tree"](${bbox});node["amenity"="bench"](${bbox});node["amenity"="waste_basket"](${bbox});node["natural"="scrub"](${bbox});way["barrier"="hedge"](${bbox});way["natural"="tree_row"](${bbox}););out body;>;out skel qt;`;
+
+  const endpoints = [
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+  ];
+
+  let resp: Response | null = null;
+  for (const url of endpoints) {
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(6500),
+      });
+      if (r.ok) {
+        resp = r;
+        break;
+      }
+    } catch {
+      // fallback to next mirror
+    }
+  }
+  if (!resp) return [];
+
+  const data = (await resp.json()) as {
+    elements: Array<{
+      type: 'node' | 'way';
+      id: number;
+      lat?: number;
+      lon?: number;
+      nodes?: number[];
+      tags?: Record<string, string>;
+    }>;
+  };
+
+  const nodeCoords = new Map<number, [number, number]>();
+  for (const el of data.elements) {
+    if (el.type === 'node' && el.lon !== undefined && el.lat !== undefined) {
+      nodeCoords.set(el.id, [el.lon, el.lat]);
+    }
+  }
+
+  const out: StreetPropItem[] = [];
+  for (const el of data.elements) {
+    const tags = el.tags ?? {};
+    if (el.type === 'node' && el.lon !== undefined && el.lat !== undefined) {
+      const nat = tags['natural'] || '';
+      const amen = tags['amenity'] || '';
+      if (nat === 'tree') {
+        const leaf = (tags['leaf_type'] || '').toLowerCase();
+        out.push({
+          id: `osm-t-${el.id}`,
+          kind: leaf === 'needleleaved' ? 'pine' : 'birch',
+          lng: el.lon,
+          lat: el.lat,
+          yawRad: (el.id % 360) * (Math.PI / 180),
+          scale: 0.95 + (el.id % 4) * 0.12,
+        });
+      } else if (nat === 'scrub') {
+        out.push({
+          id: `osm-s-${el.id}`,
+          kind: 'bush',
+          lng: el.lon,
+          lat: el.lat,
+          yawRad: (el.id % 360) * (Math.PI / 180),
+          scale: 1.0,
+        });
+      } else if (amen === 'bench') {
+        out.push({
+          id: `osm-b-${el.id}`,
+          kind: 'bench',
+          lng: el.lon,
+          lat: el.lat,
+          yawRad: ((Number(tags['direction']) || 0) * Math.PI) / 180,
+          scale: 1.0,
+        });
+      } else if (amen === 'waste_basket') {
+        out.push({
+          id: `osm-w-${el.id}`,
+          kind: 'trash',
+          lng: el.lon,
+          lat: el.lat,
+          yawRad: 0,
+          scale: 1.0,
+        });
+      }
+    } else if (el.type === 'way' && el.nodes && el.nodes.length >= 2) {
+      const isHedge = tags['barrier'] === 'hedge';
+      for (let i = 0; i < el.nodes.length; i++) {
+        const pt = nodeCoords.get(el.nodes[i]);
+        if (!pt) continue;
+        out.push({
+          id: `osm-way-${el.id}-${i}`,
+          kind: isHedge ? 'bush' : i % 2 === 0 ? 'pine' : 'birch',
+          lng: pt[0],
+          lat: pt[1],
+          yawRad: (i * 45 * Math.PI) / 180,
+          scale: isHedge ? 0.95 : 1.0,
+        });
+      }
+    }
+  }
+
+  return out;
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import maplibregl from 'maplibre-gl';
 import { ABAKAN_CENTER, ABAKAN_LANDMARKS, ABAKAN_STREETS_GEOJSON } from '../data/abakanGeo';
 import { ThreeCityBuilder, type OsmBuildingData } from './threeCityBuilder';
+import { ThreePropsBuilder, type StreetPropItem } from './threePropsBuilder';
 import type { AtmosphereMode, AbakanLandmark } from '../types/abakan';
 
 interface AnimatedTrafficItem {
@@ -201,7 +202,9 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
   private treesRootGroup = new THREE.Group();
 
   private cityBuilder: ThreeCityBuilder | null = null;
+  private propsBuilder: ThreePropsBuilder | null = null;
   private cachedBuildings: OsmBuildingData[] = [];
+  private cachedOsmProps: StreetPropItem[] = [];
   private showBuildings3D = true;
 
   private ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
@@ -251,6 +254,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.scene.add(this.treesRootGroup);
 
     this.cityBuilder = new ThreeCityBuilder('day', () => this.map?.triggerRepaint());
+    this.propsBuilder = new ThreePropsBuilder('day');
     this.rebuildTrees();
 
     this.buildLandmarks();
@@ -303,13 +307,23 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.map.triggerRepaint();
   }
 
+  setStreetProps(osmProps: StreetPropItem[]): void {
+    this.cachedOsmProps = osmProps;
+    this.rebuildTrees();
+  }
+
   rebuildTrees(): void {
-    if (!this.cityBuilder || !this.map) return;
+    if (!this.propsBuilder || !this.map) return;
     while (this.treesRootGroup.children.length > 0) {
-      this.treesRootGroup.remove(this.treesRootGroup.children[0]);
+      const child = this.treesRootGroup.children[0];
+      this.treesRootGroup.remove(child);
     }
-    const trees = this.cityBuilder.buildTreesGroup((lng, lat) => this.getGroundAltitude(lng, lat));
-    this.treesRootGroup.add(trees);
+    const items = this.propsBuilder.collectPropsFromMap(this.map, this.cachedOsmProps);
+    const built = this.propsBuilder.buildPropsGroup(items, (lng, lat) =>
+      this.getGroundAltitude(lng, lat)
+    );
+    this.treesRootGroup.add(built);
+    this.map.triggerRepaint();
   }
 
   setVisibility(showModels: boolean, showTraffic: boolean, showBuildings3D = true): void {
@@ -324,9 +338,11 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
 
   setAtmosphere(mode: AtmosphereMode): void {
     this.cityBuilder?.initMaterials(mode);
+    this.propsBuilder?.initMaterials(mode);
     if (this.cachedBuildings.length > 0) {
       this.rebuildCityBuildings();
     }
+    this.rebuildTrees();
     if (mode === 'day') {
       this.ambientLight.color.setHex(0xffffff);
       this.ambientLight.intensity = 1.05;
