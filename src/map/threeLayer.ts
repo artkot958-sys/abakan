@@ -247,7 +247,7 @@ export class AbakanThreeLayer implements maplibregl.CustomLayerInterface {
     this.scene.add(this.cityRootGroup);
     this.scene.add(this.treesRootGroup);
 
-    this.cityBuilder = new ThreeCityBuilder('day');
+    this.cityBuilder = new ThreeCityBuilder('day', () => this.map?.triggerRepaint());
     this.rebuildTrees();
 
     this.buildLandmarks();

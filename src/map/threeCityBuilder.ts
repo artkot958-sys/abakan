@@ -120,50 +120,108 @@ function makeFacadeTexture(
   rows: number,
   seed: number
 ): THREE.CanvasTexture {
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = wallHex;
-  ctx.fillRect(0, 0, 256, 256);
+  // Base wall color + subtle vertical shading
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, size);
+  wallGrad.addColorStop(0, wallHex);
+  wallGrad.addColorStop(1, wallHex);
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, size, size);
 
+  // Subtle architectural masonry / plaster micro-grain
+  for (let i = 0; i < 650; i++) {
+    const gx = ((i * 97 + seed * 31) % size);
+    const gy = ((i * 53 + seed * 17) % size);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.045)';
+    ctx.fillRect(gx, gy, 10, 4);
+  }
+
+  // Floor panel seams (horizontal + vertical)
   ctx.strokeStyle = panelLineHex;
   ctx.lineWidth = 2;
-  const cw = 256 / cols;
-  const rh = 256 / rows;
+  const cw = size / cols;
+  const rh = size / rows;
   for (let i = 0; i <= rows; i++) {
     ctx.beginPath();
     ctx.moveTo(0, i * rh);
-    ctx.lineTo(256, i * rh);
+    ctx.lineTo(size, i * rh);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i <= cols; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * cw, 0);
+    ctx.lineTo(i * cw, size);
     ctx.stroke();
   }
 
+  // Detailed recessed glass windows with frames, sills, sky reflection & blinds
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const lit = (r * 7 + c * 13 + seed) % 5 === 0;
-      const wx = c * cw + cw * 0.22;
-      const wy = r * rh + rh * 0.22;
-      const ww = cw * 0.56;
+      const h = (r * 19 + c * 37 + seed * 11) % 13;
+      const isLit = h === 0 || h === 5;
+      const hasCurtain = h % 3 === 0;
+      const wx = c * cw + cw * 0.2;
+      const wy = r * rh + rh * 0.2;
+      const ww = cw * 0.6;
       const wh = rh * 0.58;
 
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
-      ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+      // Recessed window reveal shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
 
-      ctx.fillStyle = lit ? litHex : windowHex;
+      // Outer frame
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.68)';
+      ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
+
+      // Glass gradient
+      const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      if (isLit) {
+        g.addColorStop(0, litHex);
+        g.addColorStop(1, '#b45309');
+      } else {
+        g.addColorStop(0, '#38bdf8');
+        g.addColorStop(0.35, windowHex);
+        g.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = g;
       ctx.fillRect(wx, wy, ww, wh);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.fillRect(wx, wy, ww * 0.28, wh);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(wx + ww * 0.48, wy, 1.5, wh);
+      // Subtle interior curtain/blinds on top part
+      if (!isLit && hasCurtain) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
+        ctx.fillRect(wx, wy, ww, wh * 0.34);
+      }
+
+      // Diagonal glass sky glint
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + ww * 0.45, wy);
+      ctx.lineTo(wx, wy + wh * 0.65);
+      ctx.closePath();
+      ctx.fill();
+
+      // Mullion divider
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      ctx.fillRect(wx + ww * 0.48, wy, 2.5, wh);
+      ctx.fillRect(wx, wy + wh * 0.32, ww, 2);
+
+      // Exterior sill
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+      ctx.fillRect(wx - 3, wy + wh + 1, ww + 6, 4);
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -266,11 +324,112 @@ export class ThreeCityBuilder {
   private matRoofBlue!: THREE.MeshStandardMaterial;
   private matHvac!: THREE.MeshStandardMaterial;
 
-  constructor(atmosphere: AtmosphereMode) {
+  private atmosphere: AtmosphereMode = 'day';
+  private googleRoofMats = new Map<string, THREE.MeshStandardMaterial>();
+  private textureLoader = new THREE.TextureLoader();
+  private onTextureLoaded?: () => void;
+
+  constructor(atmosphere: AtmosphereMode, onTextureLoaded?: () => void) {
+    this.textureLoader.setCrossOrigin('anonymous');
+    this.onTextureLoaded = onTextureLoaded;
     this.initMaterials(atmosphere);
   }
 
+  private getGoogleTileMaterial(z: number, tx: number, ty: number): THREE.MeshStandardMaterial {
+    const key = `${z}/${tx}/${ty}`;
+    const existing = this.googleRoofMats.get(key);
+    const tintHex =
+      this.atmosphere === 'night'
+        ? 0x64748b
+        : this.atmosphere === 'sunset'
+          ? 0xffd7ba
+          : 0xffffff;
+
+    if (existing) {
+      existing.color.setHex(tintHex);
+      return existing;
+    }
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: tintHex,
+      roughness: 0.78,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    });
+    this.googleRoofMats.set(key, mat);
+
+    const sub = Math.abs(tx + ty) % 4;
+    const url = `https://mt${sub}.google.com/vt/lyrs=s&hl=ru&x=${tx}&y=${ty}&z=${z}`;
+    this.textureLoader.load(
+      url,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.anisotropy = 8;
+        tex.needsUpdate = true;
+        mat.map = tex;
+        mat.needsUpdate = true;
+        this.onTextureLoaded?.();
+      },
+      undefined,
+      () => {
+        // Fallback to slate roof texture if Google tile fails
+        mat.map = this.matFlatRoof.map;
+        mat.needsUpdate = true;
+      }
+    );
+
+    return mat;
+  }
+
+  private pickGoogleRoofTile(
+    pts: [number, number][]
+  ): { z: number; tx: number; ty: number; n: number } {
+    for (const z of [18, 17, 16, 15]) {
+      const n = 1 << z;
+      let minTx = Infinity;
+      let maxTx = -Infinity;
+      let minTy = Infinity;
+      let maxTy = -Infinity;
+      for (const [px, pz] of pts) {
+        const fx = (this.originMerc.x + px * this.scale) * n;
+        const fy = (this.originMerc.y - pz * this.scale) * n;
+        const txi = Math.floor(fx);
+        const tyi = Math.floor(fy);
+        if (txi < minTx) minTx = txi;
+        if (txi > maxTx) maxTx = txi;
+        if (tyi < minTy) minTy = tyi;
+        if (tyi > maxTy) maxTy = tyi;
+      }
+      if (minTx === maxTx && minTy === maxTy) {
+        return { z, tx: minTx, ty: minTy, n };
+      }
+    }
+    const z = 14;
+    const n = 1 << z;
+    const fx = (this.originMerc.x + pts[0][0] * this.scale) * n;
+    const fy = (this.originMerc.y - pts[0][1] * this.scale) * n;
+    return { z, tx: Math.floor(fx), ty: Math.floor(fy), n };
+  }
+
+  private localToTileUV(
+    px: number,
+    pz: number,
+    tx: number,
+    ty: number,
+    n: number
+  ): [number, number] {
+    const fx = (this.originMerc.x + px * this.scale) * n;
+    const fy = (this.originMerc.y - pz * this.scale) * n;
+    return [Math.max(0, Math.min(1, fx - tx)), Math.max(0, Math.min(1, 1 - (fy - ty)))];
+  }
+
   initMaterials(atmosphere: AtmosphereMode): void {
+    this.atmosphere = atmosphere;
+    const tintHex =
+      atmosphere === 'night' ? 0x64748b : atmosphere === 'sunset' ? 0xffd7ba : 0xffffff;
+    this.googleRoofMats.forEach((m) => m.color.setHex(tintHex));
     const isNight = atmosphere === 'night';
     const isSunset = atmosphere === 'sunset';
     const litColor = isNight ? '#fbbf24' : isSunset ? '#fdba74' : '#fef08a';
@@ -442,8 +601,21 @@ export class ThreeCityBuilder {
     const bufRoofBlue = createEmptyBuffers();
     const bufHvac = createEmptyBuffers();
 
+    const googleRoofBuckets = new Map<
+      string,
+      { z: number; tx: number; ty: number; buf: GeomBuffers }
+    >();
+    const getRoofBucket = (z: number, tx: number, ty: number): GeomBuffers => {
+      const key = `${z}/${tx}/${ty}`;
+      let entry = googleRoofBuckets.get(key);
+      if (!entry) {
+        entry = { z, tx, ty, buf: createEmptyBuffers() };
+        googleRoofBuckets.set(key, entry);
+      }
+      return entry.buf;
+    };
+
     const aptBuffers = [bufAptCream, bufAptCoral, bufAptSky, bufAptMint];
-    const houseRoofBuffers = [bufRoofTerra, bufRoofEmerald, bufRoofBlue];
 
     for (const b of buildings) {
       if (b.coords.length < 4) continue;
@@ -505,15 +677,28 @@ export class ThreeCityBuilder {
       avgLng /= b.coords.length - 1;
       avgLat /= b.coords.length - 1;
 
-      const h = b.height;
-      const yBase = getAltitude(avgLng, avgLat);
-      const yFloor = yBase - 2.0;
+      const centerElev = getAltitude(avgLng, avgLat);
+      let minElev = centerElev;
+      let maxElev = centerElev;
+      const stepIdx = Math.max(1, Math.floor((b.coords.length - 1) / 4));
+      for (let i = 0; i < b.coords.length - 1; i += stepIdx) {
+        const e = getAltitude(b.coords[i][0], b.coords[i][1]);
+        if (e < minElev) minElev = e;
+        if (e > maxElev) maxElev = e;
+      }
 
-      // Private house with colorful 3D pitched roof
+      const h = b.height;
+      const yBase = maxElev;
+      const yFloor = minElev - 3.0;
+
+      const roofTile = this.pickGoogleRoofTile(pts);
+      const googleRoofBuf = getRoofBucket(roofTile.z, roofTile.tx, roofTile.ty);
+
+      // Private house with 3D pitched roof draped with real Google Maps satellite roof texture
       if (b.category === 'house' && h <= 10.5 && pts.length <= 12) {
         const wallH = Math.max(3.2, h * 0.72);
         const ridgeH = wallH + 2.4;
-        const roofBuf = houseRoofBuffers[Math.abs(b.id) % 3];
+        const [uc, vc] = this.localToTileUV(cx, cz, roofTile.tx, roofTile.ty, roofTile.n);
 
         for (let i = 0; i < pts.length; i++) {
           const [ax, az] = pts[i];
@@ -544,16 +729,18 @@ export class ThreeCityBuilder {
             nz,
             0,
             0,
-            len / 9,
-            (wallH + 2.0) / 9
+            len / 11,
+            (wallH + 3.0) / 11
           );
 
+          const [ua, va] = this.localToTileUV(ax, az, roofTile.tx, roofTile.ty, roofTile.n);
+          const [ub, vb] = this.localToTileUV(bx, bz, roofTile.tx, roofTile.ty, roofTile.n);
           const rnx = (wallH - ridgeH) * (bz - az);
           const rny = len * 2.4;
           const rnz = -(wallH - ridgeH) * (bx - ax);
           const rLen = Math.hypot(rnx, rny, rnz) || 1;
           pushTriangle(
-            roofBuf,
+            googleRoofBuf,
             ax,
             yBase + wallH,
             az,
@@ -566,12 +753,12 @@ export class ThreeCityBuilder {
             rnx / rLen,
             rny / rLen,
             rnz / rLen,
-            0,
-            0,
-            len / 6,
-            0,
-            len / 12,
-            0.8
+            ua,
+            va,
+            ub,
+            vb,
+            uc,
+            vc
           );
         }
         continue;
@@ -714,33 +901,36 @@ export class ThreeCityBuilder {
         }
       }
 
-      // Flat Roof cap
+      // Flat Roof cap projected with real Google Maps satellite roof imagery
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const tris = THREE.ShapeUtils.triangulateShape(contour, []);
       for (const [i0, i1, i2] of tris) {
         const [x0, z0] = pts[i0];
         const [x1, z1] = pts[i1];
         const [x2, z2] = pts[i2];
+        const [u0, v0] = this.localToTileUV(x0, z0, roofTile.tx, roofTile.ty, roofTile.n);
+        const [u1, v1] = this.localToTileUV(x1, z1, roofTile.tx, roofTile.ty, roofTile.n);
+        const [u2, v2] = this.localToTileUV(x2, z2, roofTile.tx, roofTile.ty, roofTile.n);
         pushTriangle(
-          bufFlatRoof,
+          googleRoofBuf,
           x0,
-          yBase + h,
+          yBase + h + 0.05,
           z0,
           x1,
-          yBase + h,
+          yBase + h + 0.05,
           z1,
           x2,
-          yBase + h,
+          yBase + h + 0.05,
           z2,
           0,
           1,
           0,
-          x0 / 10,
-          z0 / 10,
-          x1 / 10,
-          z1 / 10,
-          x2 / 10,
-          z2 / 10
+          u0,
+          v0,
+          u1,
+          v1,
+          u2,
+          v2
         );
       }
 
@@ -783,6 +973,11 @@ export class ThreeCityBuilder {
     addMesh(bufRoofEmerald, this.matRoofEmerald);
     addMesh(bufRoofBlue, this.matRoofBlue);
     addMesh(bufHvac, this.matHvac);
+
+    for (const bucket of googleRoofBuckets.values()) {
+      const mat = this.getGoogleTileMaterial(bucket.z, bucket.tx, bucket.ty);
+      addMesh(bucket.buf, mat);
+    }
 
     const mc = maplibregl.MercatorCoordinate.fromLngLat(ABAKAN_CENTER, 0);
     group.position.set(mc.x, mc.y, mc.z ?? 0);
